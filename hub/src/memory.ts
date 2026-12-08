@@ -280,7 +280,7 @@ export async function wakeMemoryAgent(deps: Deps, space: Space, manual: boolean,
   const ready = await mutateThread(deps, thread.id, { type: 'noop' }, undefined, undefined, t => ({ ...t, turns: { ...turnsOf(t), [agent]: turnsOf(t)[agent] ?? { at: 0, active: false } } }));
   const msg: Message = { id: deps.newId(), thread: thread.id, author: { kind: 'human', id: human }, type: 'text', at: now, text };
   const reached = await toInstances(deps, space.id, agent, { v: 2, type: 'deliver', thread: ready.id, space: space.id, agent, message: msg, author_name: space.names?.[human] ?? 'Member',
-    context: { title: ready.title, kind: 'topic', unseen: [] } });
+    context: { title: ready.title, kind: 'topic', unseen: [] } }, true);
   // A deep-clean batch reads as a compaction in the Memory view; one that reached nobody is offered again.
   if (reached) await broadcast(deps, space.id, { v: 2, type: 'event', event: 'memory.run', data: { space: space.id, run: { what: what === 'deep' ? 'compact' : what, since: now } } });
   else if (deep) { const { deep: _d, ...rest } = next; await deps.store.putMemoryConfig({ ...rest, ...(cfg.deep ? { deep: cfg.deep } : {}), version: next.version + 1 }, next.version); }

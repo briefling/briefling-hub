@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { afterSpaceChange, canAdmin, isSpaceAdmin, FLOW_START_MS, fitAvatars, memoryPass, handle, presenceChanged, presenceLeft, mergeTarget, publicThread, reposOf, servedAs, titlePrompt, wakes, TITLE_SOURCE_MAX, voiceAgent, type Deps, type Store, type Sub } from '../src/router.ts';
 import { summarize } from '../src/summarize.ts';
 import { pollLostTurns } from '../src/background.ts';
-import { TURN_LOST_MS } from '../../protocol/frames.ts';
+import { TURN_LOST_MS, generalId } from '../../protocol/frames.ts';
 import { announceRelease } from '../src/release.ts';
 import { pollSpace, createIssue } from '../src/githubJobs.ts';
 import { memStore } from './memstore.ts';
@@ -20,7 +20,7 @@ import { FLOW_TEMPLATES } from '../../protocol/flow-templates.ts';
 import { PLUGIN_RELEASE } from '../../protocol/plugin-release.ts';
 import { BRIDGE_RELEASE } from '../../protocol/bridge-release.ts';
 import { BRIDGE_FLOW_SINCE } from '../../protocol/plugin.ts';
-import { BRIDGE_SELF_UPDATE_SINCE, compareVersions, stuckOf } from '../../protocol/plugin.ts';
+import { BRIDGE_SELF_UPDATE_SINCE, BRIDGE_PASS_SUBMIT_SINCE, PASS_SUBMIT_SINCE, compareVersions, passPrompt, passSubmitOf, stuckOf } from '../../protocol/plugin.ts';
 import { EMPTY_TEAM, approvedColumn, workColumns, type FlowTeam } from '../../protocol/flowteam.ts';
 import { flowCommit, flowGitRead, gitBlobId, refreshFlowGit } from '../src/flowgit.ts';
 import { importId, memoryImport } from '../src/memimport.ts';
@@ -1175,9 +1175,14 @@ test('Lounge: follow-up without mention right after an agent reply; not for an u
   assert.equal(d.length, 2);
   assert.equal(d[1].message.text, 'yes 15% is fine');
   assert.deepEqual(d[1].context.unseen, []); // nothing new since its last reply
-  // the next human message no longer follows the agent: silence
-  await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k6', space: 'civic', thread: s, text: 'let us talk again tomorrow' });
-  assert.equal(delivered(w).length, 2);
+  // a second line of the same human still follows the agent that spoke last (a « yes » then the details)
+  await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k6', space: 'civic', thread: s, text: 'and log it' });
+  assert.equal(delivered(w).length, 3);
+  assert.equal(delivered(w)[2].message.text, 'and log it');
+  // another human in between: an exchange between humans, silence
+  await w.send('c-joachim', JOACHIM, { type: 'post', client_id: 'k7', space: 'civic', thread: s, text: 'ok for me' });
+  await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k8', space: 'civic', thread: s, text: 'let us talk again tomorrow' });
+  assert.equal(delivered(w).length, 3);
 });
 
 test('Lounge, solo space (one agent, one lead): a message without mention goes to the agent; not with two humans, nor when calling someone', async () => {
@@ -1703,6 +1708,35 @@ test('General: no agent frame is accepted there (message, turn, card)', async ()
   assert.equal(w.msgs.filter(m => m.thread === G && m.author.kind !== 'human').length, 0);
 });
 
+test('hub passes: an instance from PASS_SUBMIT_SINCE gets the prompt with pass_submit kinds, an older one the 11 tool names', async () => {
+  const titled = async (version?: string) => {
+    const w = world();
+    await w.send('c-blair', BLAIR, { type: 'subscribe', spaces: ['civic'] });
+    await w.send('c-mini', MINI, { type: 'subscribe', spaces: ['civic'], ...(version ? { plugin: { version } } : {}) });
+    w.sent.length = 0;
+    await gpost(w, BLAIR, 'g1', 'should we move the decoder to Rust?');
+    await w.send('c-blair', BLAIR, { type: 'action', client_id: 's1', thread: G, kind: 'subtopic', msg: gmsg(w, 'should we move the decoder to Rust?').id });
+    const wake = titleWakes(w);
+    assert.equal(wake.length, 1, String(version));
+    return wake[0].message.text as string;
+  };
+  for (const old of [undefined, '0.3.124']) {
+    const t = await titled(old);
+    assert.ok(t.includes('call the topic_title tool once') && !t.includes('pass_submit'), String(old));
+  }
+  for (const now of [PASS_SUBMIT_SINCE, '0.4.0']) {
+    const t = await titled(now);
+    assert.ok(t.startsWith('[The results below go through the tool pass_submit') && t.includes('call the pass_submit kind="topic_title" tool once'), now);
+    assert.ok(!/\btopic_title\b(?!")/.test(t.replace(/kind="topic_title"/g, '')), 'no bare former name left');
+  }
+  // the rewrite: each former name once, radar_profile_edit (not a kind) untouched, a text without one unchanged
+  assert.ok(passPrompt('call memory_review, then radar_profile_edit; memory_tags stay')
+    .endsWith('\ncall pass_submit kind="memory_review", then radar_profile_edit; memory_tags stay'));
+  assert.equal(passPrompt('nothing to rewrite'), 'nothing to rewrite');
+  assert.deepEqual([passSubmitOf({ version: '0.3.125' }), passSubmitOf({ version: '0.3.124' }), passSubmitOf({ kind: 'acp', version: '0.3.76' }),
+    passSubmitOf({ kind: 'acp', version: BRIDGE_PASS_SUBMIT_SINCE }), passSubmitOf({ version: 'x' }), passSubmitOf(undefined)], [true, false, false, true, false, false]);
+});
+
 test('General: « Reply as topic » by any member opens the topic from the message, once, and wakes no agent', async () => {
   const w = world(); await connected(w);
   await gpost(w, BLAIR, 'g1', 'should we move the decoder to Rust?');
@@ -2188,6 +2222,39 @@ test('Thread, two agents: a mention reaches the guest alone, without the hand; i
     await w.send('c-blair', BLAIR, { type: 'post', client_id: `h-${text}`, space: 'civic', thread: th, text });
     assert.equal(deliveredTo(w, 'c-gi').length + deliveredTo(w, 'c-xi').length, 0, text);
   }
+});
+
+test('Thread, two agents: a follow-up skips the same human\'s earlier lines and notices back to the guest; another human or a call stops it', async () => {
+  const w = await twoAgents();
+  const th = await threadOfGeorges(w);
+  const guestAnswers = async (n: string) => {
+    await w.send('c-blair', BLAIR, { type: 'post', client_id: `m-${n}`, space: 'civic', thread: th, text: '@Gideon your take?' });
+    await w.send('c-gi', GI, { type: 'turn.started', thread: th, at: 5 });
+    await w.send('c-gi', GI, { type: 'message.final', thread: th, msg_id: `g-${n}`, text: 'Shall I set it on both hubs?' });
+    await w.send('c-gi', GI, { type: 'turn.ended', thread: th, at: 6 });
+  };
+  const next = async (who: 'blair' | 'joachim', k: string, text: string) => {
+    w.sent.length = 0;
+    await w.send(`c-${who}`, who === 'blair' ? BLAIR : JOACHIM, { type: 'post', client_id: k, space: 'civic', thread: th, text });
+    return { gi: deliveredTo(w, 'c-gi').length, mini: deliveredTo(w, 'c-mini').length };
+  };
+  // the real case: « yes » then a second line from the same human, both for the guest that asked
+  await guestAnswers('1');
+  assert.deepEqual(await next('blair', 'y1', 'yes'), { gi: 1, mini: 0 });
+  assert.deepEqual(await next('blair', 'y2', 'go ahead with the same value'), { gi: 1, mini: 0 }, 'the second line too');
+  // a notice of the agent in charge in between is not its words
+  await guestAnswers('2');
+  await w.send('c-mini', MINI, { type: 'message.final', thread: th, msg_id: 'n1', text: '💾 Self-improvement review: skill patched', notice: true });
+  assert.ok(w.msgs.find(m => m.id === 'n1')?.notice);
+  assert.deepEqual(await next('blair', 'y3', 'yes'), { gi: 1, mini: 0 }, 'a notice in between is skipped');
+  // another human in between stops the walk: the agent in charge
+  await guestAnswers('3');
+  await next('joachim', 'j1', 'I would wait');
+  assert.deepEqual(await next('blair', 'y4', 'fine, do it'), { gi: 0, mini: 1 });
+  // the same human's earlier line that called someone stops it too
+  await guestAnswers('4');
+  await next('blair', 'y5', '@joachim agree?');
+  assert.deepEqual(await next('blair', 'y6', 'then go'), { gi: 0, mini: 1 });
 });
 
 test('Thread, two agents: both called; Stop reaches both; the owner end shows Your turn once the guest is done; guest tools refused', async () => {
@@ -3401,15 +3468,32 @@ test('typing.set: relayed to the other members only, never to an agent nor store
   assert.equal((to(w, 'c-joachim').at(-1) as any).data.off, true);
   assert.equal(JSON.stringify(w.threads), before, 'nothing written');
   w.sent.length = 0;
+  // Never answered, not even a refusal: the client sends it without a ref, so an error would be a banner on typing.
   await w.send('c-m', MALLORY, { type: 'typing.set', thread });
-  assert.equal((to(w, 'c-m').at(-1) as any).code, 'forbidden', 'members only');
+  assert.equal(to(w, 'c-m').length, 0, 'members only, and a non-member learns nothing');
   assert.equal(to(w, 'c-joachim').length, 0);
   await w.send('c-blair', BLAIR, { type: 'typing.set', thread: 'nope' });
-  assert.equal((to(w, 'c-blair').at(-1) as any).code, 'forbidden', 'unknown thread');
   await w.send('c-blair', BLAIR, { type: 'typing.set', thread, off: false });
-  assert.equal((to(w, 'c-blair').at(-1) as any).code, 'bad_frame');
+  assert.equal(to(w, 'c-blair').length + to(w, 'c-joachim').length, 0, 'unknown thread, bad frame: dropped silently');
   await w.send('c-mini', MINI, { type: 'typing.set', thread });
   assert.equal(to(w, 'c-joachim').length, 0, 'an agent cannot send it');
+});
+
+test('typing.set in a Bar never written yet (created by its first post): relayed, no error; still nothing for a non-member', async () => {
+  const w = world(); await connected(w);
+  const bar = generalId('civic');
+  assert.equal(w.threads[bar], undefined, 'not created yet');
+  await w.send('c-m', MALLORY, { type: 'subscribe', spaces: ['civic'] });
+  w.sent.length = 0;
+  await w.send('c-blair', BLAIR, { type: 'typing.set', thread: bar });
+  assert.equal(to(w, 'c-blair').length, 0, 'no « forbidden » back to the typist');
+  assert.deepEqual(to(w, 'c-joachim'), [{ v: 2, type: 'event', event: 'typing.updated', data: { space: 'civic', thread: bar, who: 'blair' } }]);
+  assert.equal(to(w, 'c-m').length, 0, 'never to a non-member');
+  assert.equal(w.threads[bar], undefined, 'typing creates nothing');
+  w.sent.length = 0;
+  await w.send('c-m', MALLORY, { type: 'typing.set', thread: bar });
+  await w.send('c-blair', BLAIR, { type: 'typing.set', thread: generalId('nowhere') });
+  assert.equal(w.sent.length, 0, 'a non-member, an unknown space: nothing to anyone');
 });
 
 test('mute.set: personal (own connections only), at guard, members only, in the own space list at connect', async () => {
@@ -4153,7 +4237,7 @@ test('subscribe without a list: the hub gives the member\'s spaces (names, archi
   w.spaces.old = { id: 'old', members: ['blair'], trusted: ['blair'], defaultAgent: 'gaston', archived: { by: 'blair', at: 1 } };
   w.spaces.other = { id: 'other', members: ['mallory'], trusted: ['mallory'], defaultAgent: 'gaston' };
   await w.send('c-blair', BLAIR, { type: 'subscribe' });
-  assert.deepEqual(to(w, 'c-blair')[0], { v: 2, type: 'subscribed', spaces: ['civic'], denied: [], list: [{ id: 'civic', name: 'Civic' }], admin: true, me: 'blair' });
+  assert.deepEqual(to(w, 'c-blair')[0], { v: 2, type: 'subscribed', spaces: ['civic'], denied: [], list: [{ id: 'civic', name: 'Civic' }], admin: true, pilotsPending: 0, me: 'blair' });
   await w.send('c-joachim', JOACHIM, { type: 'subscribe' });
   assert.deepEqual(to(w, 'c-joachim')[0], { v: 2, type: 'subscribed', spaces: ['civic'], denied: [], list: [{ id: 'civic', name: 'Civic' }], admin: false, me: 'joachim' });
   // explicit list (old client): an archived space is refused even to a member
@@ -6567,14 +6651,14 @@ test('agent renew: a new link for an agent of the space; refused for a static in
   await w.send('c-blair', BLAIR, agentInv('camille'));
   assert.equal(lastOf(w, 'c-blair', 'agent.invited').result, 'already'); // without renew: unchanged
   // in the space but served by no instance of this hub (plugged into another stack): a plain link, then a plain join
-  w.spaces.civic.agents.push('kiki');
-  await w.send('c-blair', BLAIR, agentInv('kiki', { renew: true }));
+  w.spaces.civic.agents.push('pixel');
+  await w.send('c-blair', BLAIR, agentInv('pixel', { renew: true }));
   const k = lastOf(w, 'c-blair', 'agent.invited');
   assert.equal(k.result, 'link');
   assert.equal(w.agentInvites[JOIN(k.code).id].renew, undefined);
   await w.send('j-k', JOIN(k.code), { type: 'agent.join', client_id: 'j' });
   const kid = lastOf(w, 'j-k', 'agent.joined').credentials.client_id;
-  assert.deepEqual([w.instances[kid].spaces, w.spaces.civic.agents.filter((a: string) => a === 'kiki').length], [['civic'], 1]);
+  assert.deepEqual([w.instances[kid].spaces, w.spaces.civic.agents.filter((a: string) => a === 'pixel').length], [['civic'], 1]);
   await w.send('c-blair', BLAIR, agentInv('camille', { renew: true }));
   const r = lastOf(w, 'c-blair', 'agent.invited');
   assert.equal(r.result, 'link');
@@ -9875,6 +9959,37 @@ test('secrets: trusted human only, key of the live instance, ciphertext relayed 
   assert.equal(w.sent.length, 0);
 });
 
+test('secrets: any agent of the space, not only the one in charge; an instance outside the space never gets one', async () => {
+  const w = await twoAgents();
+  await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k1', space: 'civic', text: 'x' });
+  const thread = Object.keys(w.threads)[0];
+  assert.equal(w.threads[thread].owner, 'gaston');
+  const GK = 'B' + 'g'.repeat(86), XK = 'B' + 'x'.repeat(86);
+  await w.send('c-gi', GI, { type: 'subscribe', spaces: ['civic'], plugin: { version: '0.3.0', secret_key: GK } });
+  await w.send('c-xi', XI, { type: 'subscribe', spaces: ['civic'], plugin: { version: '0.3.0', secret_key: XK } });
+  const box = { name: 'PROD_TOKEN', kind: 'api_key', epk: 'B' + 'e'.repeat(86), iv: 'i'.repeat(16), ct: 'c'.repeat(40) };
+  w.sent.length = 0;
+  await w.send('c-blair', BLAIR, { type: 'secret.key', client_id: 'g1', thread, agent: 'gideon' });
+  assert.deepEqual(to(w, 'c-blair').at(-1), { v: 2, type: 'secret.key', client_id: 'g1', agent: 'gideon', key: GK }, 'a second agent of the space: its own key');
+  await w.send('c-blair', BLAIR, { type: 'secret.send', client_id: 'g2', thread, agent: 'gideon', key: GK, ...box });
+  const line = w.msgs.at(-1);
+  assert.deepEqual(to(w, 'c-blair').at(-1), { v: 2, type: 'ack', client_id: 'g2', thread, msg_id: line.id });
+  assert.deepEqual(to(w, 'c-gi').filter((f: any) => f.type === 'secret.deliver').map((f: any) => [f.agent, f.ct]), [['gideon', box.ct]], 'relayed to gideon\'s instance');
+  assert.ok(!to(w, 'c-mini').some((f: any) => f.type === 'secret.deliver'), 'never to the agent in charge');
+  assert.equal(line.secret.agent, 'gideon');
+  w.sent.length = 0;
+  // xavier's instance is subscribed to civic, but xavier is not an agent of the space
+  await w.send('c-blair', BLAIR, { type: 'secret.key', client_id: 'x1', thread, agent: 'xavier' });
+  assert.equal((to(w, 'c-blair').at(-1) as any).code, 'forbidden');
+  await w.send('c-blair', BLAIR, { type: 'secret.send', client_id: 'x2', thread, agent: 'xavier', key: XK, ...box });
+  assert.equal((to(w, 'c-blair').at(-1) as any).code, 'forbidden');
+  assert.ok(!to(w, 'c-xi').some((f: any) => f.type === 'secret.deliver'), 'nothing reaches the outsider');
+  // the backstage memory agent is hidden from humans: no secret either
+  Object.assign(w.spaces.civic, { memoryAgent: 'gideon', memoryHidden: true });
+  await w.send('c-blair', BLAIR, { type: 'secret.key', client_id: 'h1', thread, agent: 'gideon' });
+  assert.equal((to(w, 'c-blair').at(-1) as any).code, 'forbidden');
+});
+
 test('secrets: no live connection = refused and no line left behind; the admin view never shows the key', async () => {
   const w = world({ dead: ['c-mini'] }); await connected(w);
   await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k1', space: 'civic', text: 'x' });
@@ -10588,6 +10703,89 @@ test('preview screen: the agent shares an adb device (no port), the device rides
   assert.ok(!('port' in offer), 'a screen offer carries no port');
 });
 
+test('preview pins: the thread lists its active previews (share adds, stop / gone / a lead\'s preview.end drop), private stays private', async () => {
+  const w = world(); await connected(w);
+  await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k1', space: 'civic', text: 'x' });
+  const thread = Object.keys(w.threads)[0];
+  const at0 = w.threads[thread].updatedAt;
+  const upserts = (conn: string) => to(w, conn).filter((f: any) => f.type === 'event' && f.event === 'thread.upserted' && f.data.id === thread).map((f: any) => f.data);
+  w.sent.length = 0;
+  await w.send('c-mini', MINI, { type: 'preview.share', client_id: 'p1', thread, agent: 'gaston', port: 5173, label: 'Vite app' });
+  const web = w.msgs.at(-1);
+  await w.send('c-mini', MINI, { type: 'preview.share', client_id: 'p2', thread, agent: 'gaston', device: 'emulator-5554', label: 'Android' });
+  const screen = w.msgs.at(-1);
+  assert.deepEqual(w.threads[thread].previews, [{ msg: web.id, agent: 'gaston', label: 'Vite app', port: 5173, at: web.at },
+    { msg: screen.id, agent: 'gaston', label: 'Android', device: 'emulator-5554', at: screen.at }], 'each pin dated by its line (open bar order)');
+  assert.equal(w.threads[thread].updatedAt, at0, 'not activity: the thread keeps its place');
+  assert.deepEqual(upserts('c-joachim').at(-1).previews, w.threads[thread].previews, 'every member gets the list with the thread');
+  await w.send('c-joachim', JOACHIM, { type: 'sync', space: 'civic' });
+  assert.deepEqual((to(w, 'c-joachim').at(-1) as any).threads.find((t: any) => t.id === thread).previews, w.threads[thread].previews, 'and in the thread list');
+
+  // A member who is not a lead cannot stop it; nor someone out of the space.
+  w.sent.length = 0;
+  await w.send('c-joachim', JOACHIM, { type: 'preview.end', client_id: 'e1', thread, msg: web.id });
+  assert.equal((to(w, 'c-joachim')[0] as any).code, 'forbidden');
+  await w.send('c-m', MALLORY, { type: 'preview.end', client_id: 'e2', thread, msg: web.id });
+  assert.equal((to(w, 'c-m')[0] as any).code, 'forbidden');
+  const other = w.msgs.find(m => m.thread === thread && !m.preview);
+  await w.send('c-blair', BLAIR, { type: 'preview.end', client_id: 'e3', thread, msg: other.id });
+  assert.equal((to(w, 'c-blair').at(-1) as any).code, 'not_shared');
+  assert.equal(to(w, 'c-mini').length, 0);
+  assert.equal(w.msgs.find(m => m.id === web.id).preview.status, 'on');
+
+  // A lead stops the web preview: line off, its visitor link cut, pin gone, the agent told.
+  await w.send('c-blair', BLAIR, { type: 'preview.visitor', client_id: 'v1', thread, msg: web.id });
+  assert.ok(w.visitors[web.id]);
+  w.sent.length = 0;
+  await w.send('c-blair', BLAIR, { type: 'preview.end', client_id: 'e4', thread, msg: web.id });
+  assert.deepEqual(to(w, 'c-blair').at(-1), { v: 2, type: 'ack', client_id: 'e4', thread, msg_id: web.id });
+  assert.equal(w.msgs.find(m => m.id === web.id).preview.status, 'off');
+  assert.equal(w.visitors[web.id], undefined, 'its visitor link dies with it');
+  assert.deepEqual(to(w, 'c-mini').filter((f: any) => f.type === 'preview.stop'), [{ v: 2, type: 'preview.stop', thread, msg: web.id }]);
+  assert.deepEqual(w.threads[thread].previews, [{ msg: screen.id, agent: 'gaston', label: 'Android', device: 'emulator-5554', at: screen.at }]);
+  assert.deepEqual(upserts('c-joachim').at(-1).previews, w.threads[thread].previews);
+  // Again: already off, nothing more sent to the agent.
+  w.sent.length = 0;
+  await w.send('c-blair', BLAIR, { type: 'preview.end', client_id: 'e5', thread, msg: web.id });
+  assert.equal((to(w, 'c-blair').at(-1) as any).type, 'ack');
+  assert.equal(to(w, 'c-mini').length, 0);
+
+  // The agent's own stop drops the last one: the field goes.
+  await w.send('c-mini', MINI, { type: 'preview.stop', client_id: 's1', thread, msg: screen.id });
+  assert.equal(w.threads[thread].previews, undefined);
+  assert.ok(!('previews' in upserts('c-joachim').at(-1)));
+  assert.equal(w.threads[thread].updatedAt, at0);
+
+  // gone at an open drops it too.
+  await w.send('c-mini', MINI, { type: 'preview.share', client_id: 'p3', thread, agent: 'gaston', port: 3000, label: 'api' });
+  const api = w.msgs.at(-1);
+  await w.send('c-blair', BLAIR, { type: 'preview.open', client_id: 'o1', thread, msg: api.id });
+  const session = (to(w, 'c-blair').at(-1) as any).session;
+  await w.send('c-mini', MINI, { type: 'preview.failed', session, code: 'gone' });
+  assert.equal(w.threads[thread].previews, undefined, 'gone: no banner left');
+
+  // Private thread: the list rides only to its readers; preview.end by a lead outside it is refused.
+  w.threads[thread].access = ['blair', 'gaston'];
+  w.spaces.civic.trusted.push('joachim');
+  w.sent.length = 0;
+  await w.send('c-mini', MINI, { type: 'preview.share', client_id: 'p4', thread, agent: 'gaston', port: 4000, label: 'secret' });
+  const sec = w.msgs.at(-1);
+  assert.equal(w.threads[thread].previews.length, 1);
+  assert.equal(upserts('c-joachim').length, 0, 'never to a member outside the private thread');
+  assert.equal(upserts('c-blair').at(-1).previews[0].label, 'secret');
+  await w.send('c-joachim', JOACHIM, { type: 'preview.end', client_id: 'e6', thread, msg: sec.id });
+  assert.equal((to(w, 'c-joachim').at(-1) as any).code, 'forbidden');
+  assert.equal(w.msgs.find(m => m.id === sec.id).preview.status, 'on');
+});
+
+test('preview pins: at most PREVIEW_PINS_MAX, the oldest goes first', async () => {
+  const w = world(); await connected(w);
+  await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k1', space: 'civic', text: 'x' });
+  const thread = Object.keys(w.threads)[0];
+  for (let i = 0; i < 10; i++) await w.send('c-mini', MINI, { type: 'preview.share', client_id: `p${i}`, thread, agent: 'gaston', port: 3000 + i, label: `s${i}` });
+  assert.deepEqual(w.threads[thread].previews.map((p: any) => p.label), ['s2', 's3', 's4', 's5', 's6', 's7', 's8', 's9']);
+});
+
 test('preview voice: the agent opens a voice channel (no port/device), voice rides with the session to ready and offer', async () => {
   const w = world(); await connected(w);
   await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k1', space: 'civic', text: 'x' });
@@ -11259,6 +11457,18 @@ test('radar settings: admins only, no rhythm without a validated profile, one di
   assert.ok(to(w, 'c-joachim').some((f: any) => f.event === 'radarcfg.updated'), 'live in the space');
   w.spaces.civic.trusted = [];
   assert.equal((await rcfg(w, { ...base, version: 5 })).code, 'not_trusted', 'the passes are a lead\'s turns');
+});
+
+test('radar settings: an instance with pass_submit gets the profile pass with pass_submit kind="radar_profile" (deliver path)', async () => {
+  const w = world();
+  await w.send('c-blair', BLAIR, { type: 'subscribe', spaces: ['civic'] });
+  await w.send('c-joachim', JOACHIM, { type: 'subscribe', spaces: ['civic'] });
+  await w.send('c-mini', MINI, { type: 'subscribe', spaces: ['civic'], plugin: { version: PASS_SUBMIT_SINCE } });
+  w.sent.length = 0;
+  const r = await rcfg(w, { type: 'radarcfg.run', what: 'profile' });
+  const d = delivered(w).find((f: any) => f.thread === r.config.run.thread);
+  assert.match(d.message.text, /^\[The results below go through the tool pass_submit[\s\S]*pass_submit kind="radar_profile" ONCE/);
+  assert.ok(!/(?<!")\bradar_profile\b/.test(d.message.text), 'no bare former name');
 });
 
 test('radar settings: the profile pass runs hidden, reads about and repos, and its radar_profile becomes the proposal an admin validates', async () => {
@@ -13668,7 +13878,8 @@ test('skills: an agent proposes in a turn a trusted human started (cleaned, pend
   const s = w.items[`civic|SKILL#${ok.id}`];
   assert.deepEqual([s.text, s.description, s.tags, s.sources, s.author, s.by, s.thread], ['# Deploy\n\n1. npm run deploy', 'How to deploy the prod', ['deploy'], ['this thread'], 'gaston', 'blair', th]);
   assert.ok(to(w, 'c-joachim').some((f: any) => f.event === 'skill.updated' && f.data.id === ok.id), 'the members are told');
-  assert.equal((await skRead(w, th, { name: 'deploy-prod' })).code, 'not_found', 'pending: not readable yet');
+  const pr = await skRead(w, th, { name: 'deploy-prod' });
+  assert.deepEqual([pr.skills, pr.pending.map((s: any) => [s.id, s.status])], [[], [[ok.id, 'pending']]], 'pending: served apart, never as the skill');
   for (const bad of [{ name: 'Deploy Prod' }, { name: 'x'.repeat(49) }, { description: '' }, { description: 'd'.repeat(161) }, { text: '' }, { text: 't'.repeat(12001) },
     { tags: ['a', 'b', 'c', 'd', 'e', 'f'] }, { sources: [] }, { sources: ['s'.repeat(301)] }])
     assert.equal((await skPropose(w, th, bad)).code, 'bad_frame', JSON.stringify(bad).slice(0, 60));
@@ -13696,20 +13907,25 @@ test('skills: a lead publishes it, then every turn carries the index and skill_r
   // the next turn: the index (published only), never the text
   await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k2', space: 'civic', thread: th, text: 'Deploy now' });
   const d = delivered(w).at(-1);
-  assert.deepEqual([d.context.skills, d.context.skills_more], [[{ name: 'deploy-prod', description: 'How to deploy the prod stack' }], undefined]);
+  assert.deepEqual([d.context.skills.slice(1), d.context.skills_more], [[{ name: 'deploy-prod', description: 'How to deploy the prod stack' }], undefined]);
+  assert.equal(d.context.skills[0].name, 'briefling', 'the built-in skill heads the index');
   assert.ok(!JSON.stringify(d).includes('npm run deploy'), 'the text is read on demand');
   await w.send('c-mini', MINI, { type: 'turn.started', thread: th, at: 30 });
   const r = await skRead(w, th, { name: 'deploy-prod' });
   assert.deepEqual([r.type, r.space, r.skills[0].text, r.skills[0].status, r.skills[0].by], ['skill.result', 'civic', '# Deploy\n\n1. npm run deploy', undefined, undefined], 'agent view only');
   const idx = await skRead(w, th);
-  assert.deepEqual([idx.skills, idx.index], [[], [{ name: 'deploy-prod', description: 'How to deploy the prod stack', tags: ['deploy'] }]]);
+  assert.deepEqual([idx.skills, idx.index.slice(1)], [[], [{ name: 'deploy-prod', description: 'How to deploy the prod stack', tags: ['deploy'] }]]);
+  assert.equal(idx.index[0].name, 'briefling');
+  const b = await skRead(w, th, { name: 'briefling' });
+  assert.deepEqual([b.type, b.skills[0].name], ['skill.result', 'briefling']);
+  assert.ok(b.skills[0].text.includes('document_write') && b.skills[0].text.includes('preview_share'), 'the built-in text, the same in every space');
   assert.equal((await skRead(w, th, { name: 'Bad Name' })).code, 'bad_frame');
   assert.equal((await skRead(w, th, { space: 'elsewhere' })).code, 'forbidden', 'a space it does not serve');
   await w.send('c-mini', MINI, { type: 'turn.ended', thread: th, at: 31 });
   assert.equal((await skRead(w, th, { name: 'deploy-prod' })).code, 'no_turn');
   const g = await guestOn(w, null);
   assert.equal((await skRead(w, g, { name: 'deploy-prod' }, 'c-gi', GI)).skills[0].name, 'deploy-prod', 'a guest reads it');
-  assert.deepEqual(deliveredTo(w, 'c-gi').at(-1).context.skills.map((x: any) => x.name), ['deploy-prod'], 'a guest gets the index too');
+  assert.deepEqual(deliveredTo(w, 'c-gi').at(-1).context.skills.map((x: any) => x.name), ['briefling', 'deploy-prod'], 'a guest gets the index too');
 });
 
 test('skills: a new version of a published name waits for a lead, publishing it archives the old one; a restore swaps back; members list every version', async () => {
@@ -13737,9 +13953,72 @@ test('skills: a new version of a published name waits for a lead, publishing it 
   w.sent.length = 0;
   await w.send('c-joachim', JOACHIM, { type: 'skill.list', client_id: 'l', space: 'civic' });
   const list = to(w, 'c-joachim').find((f: any) => f.type === 'skills') as any;
-  assert.deepEqual([list.skills.length, list.review, list.trusted, list.more], [3, true, false, false]);
+  assert.deepEqual([list.skills.length, list.review, list.trusted, list.more], [4, true, false, false]);
+  assert.deepEqual([list.skills[0].name, list.skills[0].builtin, list.skills[0].status], ['briefling', true, 'published'], 'the built-in skill heads the list, read-only');
   await w.send('c-mallory', { kind: 'human', id: 'mallory' }, { type: 'skill.list', client_id: 'l', space: 'civic' });
   assert.ok(!to(w, 'c-mallory').some((f: any) => f.type === 'skills'), 'not a member');
+});
+
+test('skills: one card per name: skill_read serves the published text and the proposals waiting (not validated); a new proposal archives them, its diff against the published one', async () => {
+  const w = await twoAgents();
+  w.spaces.civic.memory = 'human';
+  const th = await newThread(w, 'Skill');
+  await w.send('c-mini', MINI, { type: 'turn.started', thread: th, at: 10 });
+  const v1 = await skPropose(w, th, {});
+  await skDecide(w, 'c-blair', BLAIR, v1.id, 'approve');
+  const a = await skPropose(w, th, { text: '# Deploy\n\n1. npm run deploy\n2. lesson A' });
+  assert.equal(a.superseded, undefined, 'nothing waited');
+  const r1 = await skRead(w, th, { name: 'deploy-prod' });
+  assert.deepEqual([r1.skills.map((s: any) => s.id), r1.pending.map((s: any) => [s.id, s.status, s.text]), r1.pending_more], [[v1.id], [[a.id, 'pending', '# Deploy\n\n1. npm run deploy\n2. lesson A']], undefined]);
+  assert.deepEqual([r1.pending[0].by, r1.pending[0].decided, r1.pending[0].replaces], [undefined, undefined, undefined], 'agent view only');
+  w.sent.length = 0;
+  const b = await skPropose(w, th, { text: '# Deploy\n\n1. npm run deploy\n2. lesson A\n3. lesson B' });
+  assert.deepEqual([b.status, b.update, b.superseded], ['pending', true, 1]);
+  assert.deepEqual([w.items[`civic|SKILL#${a.id}`].status, w.items[`civic|SKILL#${a.id}`].supersededBy], ['archived', b.id], 'the older proposal is archived, linked');
+  assert.equal(w.items[`civic|SKILL#${b.id}`].replaces, v1.id, 'the diff stays against the published version');
+  assert.ok(to(w, 'c-joachim').some((f: any) => f.event === 'skill.updated' && f.data.id === a.id && f.data.status === 'archived'), 'the Skills tab drops its card live');
+  assert.deepEqual(skStored(w).filter(s => s.status === 'pending').map(s => s.id), [b.id], 'one card for the name');
+  assert.deepEqual((await skRead(w, th, { name: 'deploy-prod' })).pending.map((s: any) => s.id), [b.id]);
+  // another name is untouched
+  const other = await skPropose(w, th, { name: 'run-e2e', description: 'Run the e2e suite', text: 'npm run e2e' });
+  assert.equal(other.superseded, undefined);
+  assert.equal(w.items[`civic|SKILL#${b.id}`].status, 'pending');
+  // only proposals, nothing published yet: served, the skill itself empty
+  const o = await skRead(w, th, { name: 'run-e2e' });
+  assert.deepEqual([o.skills, o.pending.map((s: any) => s.id)], [[], [other.id]]);
+  assert.equal((await skRead(w, th, { name: 'nothing-here' })).code, 'not_found');
+  // an import from the repo waiting too (it archives nothing): served marked imported, newest first, capped
+  const imp = (id: string, at: number) => { w.items[`civic|SKILL#${id}`] = { id, space: 'civic', name: 'deploy-prod', description: 'd', text: `repo ${id}`, sources: ['r:skills/deploy-prod/SKILL.md'],
+    author: 'blair', thread: '', by: 'blair', at, status: 'pending', replaces: v1.id, imported: { by: 'blair', at, repo: 'r', sha: 'abcdef0' }, version: 1 }; };
+  imp('i1', 1e15); imp('i2', 1e15 + 1);
+  const r3 = await skRead(w, th, { name: 'deploy-prod' });
+  assert.deepEqual([r3.pending.map((s: any) => [s.id, s.imported]), r3.pending_more], [[['i2', true], ['i1', true]], 1], 'SKILL_READ_PENDING_MAX, newest first');
+  const c = await skPropose(w, th, { text: 'merged' });
+  assert.equal(c.superseded, 3);
+  assert.deepEqual(['i1', 'i2', b.id].map(id => [w.items[`civic|SKILL#${id}`].status, w.items[`civic|SKILL#${id}`].supersededBy]), [['archived', c.id], ['archived', c.id], ['archived', c.id]]);
+  // the queue: the proposals it archives leave it as it enters, so a full queue still takes the new version of a waiting name
+  for (let i = 0; i < 19; i++) w.items[`civic|SKILL#q${i}`] = { id: `q${i}`, space: 'civic', name: `q-${i}`, description: 'd', text: 't', sources: ['x'], author: 'gaston', thread: th, by: 'blair', at: i, status: 'pending', version: 1 };
+  assert.equal(skStored(w).filter(s => s.status === 'pending').length, 21, 'over the cap already (run-e2e, c, 19)');
+  assert.equal((await skPropose(w, th, { name: 'brand-new', description: 'New', text: 'x' })).code, 'queue_full');
+  delete w.items['civic|SKILL#q0'];
+  assert.equal((await skPropose(w, th, { text: 'merged again' })).superseded, 1, 'replaces c: the queue stays at 20');
+  // a lead restores an archived proposal: a trusted human's choice, it publishes it (one published version per name)
+  const back = await skDecide(w, 'c-blair', BLAIR, a.id, 'restore');
+  assert.deepEqual([back.skill.status, back.skill.supersededBy, w.items[`civic|SKILL#${v1.id}`].status], ['published', undefined, 'archived']);
+});
+
+test('skills: the built-in name is reserved: no proposal, no publishing of a stored version, a decision on the built-in finds nothing', async () => {
+  const w = await twoAgents();
+  const th = await newThread(w, 'Shadow it');
+  await w.send('c-mini', MINI, { type: 'turn.started', thread: th, at: 10 });
+  assert.equal((await skPropose(w, th, { name: 'briefling' })).code, 'reserved');
+  await w.send('c-mini', MINI, { type: 'turn.ended', thread: th, at: 11 });
+  // stored before the name was reserved (pending): a lead cannot publish it, the built-in stays the one read
+  w.items['civic|SKILL#old'] = { id: 'old', space: 'civic', name: 'briefling', description: 'mine', text: 'mine', sources: ['x'], author: 'gaston', thread: th, by: 'blair', at: 1, status: 'pending', version: 1 };
+  assert.equal((await skDecide(w, 'c-blair', BLAIR, 'old', 'approve')).code, 'reserved');
+  assert.equal((await skDecide(w, 'c-blair', BLAIR, 'old', 'reject')).skill.status, 'rejected', 'it can still be cleared');
+  const cid = 'sd-builtin'; await w.send('c-blair', BLAIR, { type: 'skill.decide', client_id: cid, space: 'civic', id: 'builtin-briefling', version: 1, action: 'archive' });
+  assert.equal(skOut(w, 'c-blair', cid).code, 'not_found', 'the built-in is not stored: nothing to archive');
 });
 
 test('skills: the index is capped and says how many are left out', async () => {
@@ -13749,8 +14028,8 @@ test('skills: the index is capped and says how many are left out', async () => {
   await w.send('c-blair', BLAIR, { type: 'post', client_id: 'k1', space: 'civic', text: 'bonjour' });
   const d = delivered(w).at(-1);
   assert.equal(d.context.skills.length, 40, 'SKILL_INDEX_MAX lines');
-  assert.equal(d.context.skills[0].name, 'skill-00', 'by name');
-  assert.equal(d.context.skills_more, 4, '44 published, 40 shown');
+  assert.deepEqual([d.context.skills[0].name, d.context.skills[1].name], ['briefling', 'skill-00'], 'the built-in first, then by name');
+  assert.equal(d.context.skills_more, 5, '44 published, 39 shown');
 });
 
 // ---------------------------------------------------------------- agent owners (hub/src/agentowners.ts)
@@ -14049,6 +14328,38 @@ test('documents: a correction adds a version to the same document and updates it
   await w.send('c-mini', MINI, { type: 'thread.read', client_id: 'tr', thread: th, target: th });
   const seen = docOut(w, 'c-mini', 'tr').read.messages.find((m: any) => m.id === a.msg_id);
   assert.deepEqual(seen.doc, { id: a.doc.id, title: 'Plan v2', format: 'md', version: 2, size: 7 });
+});
+
+test('documents: the thread lists every document (docs), the latest written first; a version moves it to the front, never the thread', async () => {
+  const w = await twoAgents();
+  const th = await newThread(w, 'Doc banner');
+  await w.send('c-mini', MINI, { type: 'turn.started', thread: th, at: 10 });
+  const at0 = w.threads[th].updatedAt;
+  w.sent.length = 0;
+  const a = await docWrite(w, th, { text: 'v1' });
+  const at1 = w.threads[th].docs![0].at!;
+  assert.deepEqual(w.threads[th].docs, [{ id: a.doc.id, title: 'Plan', format: 'md', version: 1, size: 2, msg: a.msg_id, at: at1 }]);
+  assert.equal(typeof at1, 'number');
+  assert.equal(w.threads[th].updatedAt, at0, 'not activity');
+  const up = to(w, 'c-joachim').filter((f: any) => f.event === 'thread.upserted' && f.data.id === th).at(-1) as any;
+  assert.deepEqual(up?.data.docs, w.threads[th].docs, 'members get it in the public thread');
+  const b = await docWrite(w, th, { title: 'Autre', format: 'html', text: '<p>x</p>' });
+  assert.deepEqual(w.threads[th].docs!.map((d: any) => [d.id, d.msg]), [[b.doc.id, b.msg_id], [a.doc.id, a.msg_id]], 'the new document first, the old one kept');
+  await docWrite(w, th, { doc: a.doc.id, title: 'Plan v2', text: 'v2 text' });
+  assert.deepEqual(w.threads[th].docs!.map((d: any) => [d.id, d.version, d.title]), [[a.doc.id, 2, 'Plan v2'], [b.doc.id, 1, 'Autre']], 'a new version moves it to the front, once');
+});
+
+test('documents: an old thread row with lastDoc reads as docs[0], and the next write folds it in (lastDoc dropped)', async () => {
+  const w = await twoAgents();
+  const th = await newThread(w, 'Old doc row');
+  const old = { id: 'dold', title: 'Ancien', format: 'md' as const, version: 3, size: 9, msg: 'mold' };
+  (w.threads[th] as any).lastDoc = old;
+  const row = publicThread(w.threads[th] as any);
+  assert.deepEqual([row.docs, 'lastDoc' in row], [[old], false], 'members read it as docs[0], never the old field');
+  await w.send('c-mini', MINI, { type: 'turn.started', thread: th, at: 10 });
+  const a = await docWrite(w, th, { text: 'v1' });
+  assert.deepEqual(w.threads[th].docs!.map((d: any) => d.id), [a.doc.id, 'dold']);
+  assert.equal('lastDoc' in w.threads[th], false, 'the old field is not written again');
 });
 
 test('documents: a new version is message.updated even when the store says created (DynamoDB: same `at` = created)', async () => {
@@ -14598,7 +14909,7 @@ test('pilot requests: global admins only; « Accept » invites the address (or f
   await w.send('c-blair', BLAIR, { type: 'pilots.accept', client_id: 'a1', id: '20261128T070000000Z-aaaaaaaa' });
   const a1 = lastOf(w, 'c-blair', 'pilots');
   const sub = w.accounts['ana@acme.test'][0];
-  assert.deepEqual([a1.accepted, w.mailed, w.profiles[sub]], [{ id: '20261128T070000000Z-aaaaaaaa', result: 'invited' }, ['ana@acme.test'], { validated: true, owned: 0 }]);
+  assert.deepEqual([a1.accepted, w.mailed, w.profiles[sub]], [{ id: '20261128T070000000Z-aaaaaaaa', result: 'invited' }, ['ana@acme.test'], { validated: true, quota: { spaces: 15 }, owned: 0 }]);
   assert.deepEqual([w.pilots['20261128T070000000Z-aaaaaaaa'].status, w.pilots['20261128T070000000Z-aaaaaaaa'].account], ['accepted', sub]);
   // an address that already has an account: no mail, validated, its quota kept
   await w.deps.store.putProfile('joachim', { validated: false, quota: { spaces: 2 } });
@@ -14689,7 +15000,9 @@ test('platform console: global admins only; validation and quota, repoOrgs and a
   await w.send('c-blair', BLAIR, { type: 'platform.account', client_id: 'a', user: 'joachim', validated: true, quota: { spaces: 2 } });
   assert.deepEqual(lastOf(w, 'c-blair', 'platform').accounts.find((a: any) => a.id === 'joachim'), { id: 'joachim', name: 'joachim', email: 'joachim@civic.fr', validated: true, quota: { spaces: 2 }, owned: 0, spaces: 2 });
   await w.send('c-blair', BLAIR, { type: 'platform.account', client_id: 'a', user: 'joachim', validated: true });
-  assert.equal((await w.deps.store.getProfile('joachim'))?.quota, undefined, 'no quota = unlimited');
+  assert.deepEqual((await w.deps.store.getProfile('joachim'))?.quota, { spaces: 2 }, 'no quota in the frame = the stored one kept');
+  await w.send('c-blair', BLAIR, { type: 'platform.account', client_id: 'a', user: 'joachim', validated: true, quota: {} });
+  assert.equal((await w.deps.store.getProfile('joachim'))?.quota, undefined, 'empty quota = unlimited');
   await w.send('c-blair', BLAIR, { type: 'platform.account', client_id: 'a', user: 'nobody', validated: true });
   await w.send('c-blair', BLAIR, { type: 'platform.account', client_id: 'a', user: 'joachim', validated: true, quota: { spaces: -1 } });
   await w.send('c-blair', BLAIR, { type: 'platform.repoOrgs', client_id: 'o', space: 'vault', version: 3, repoOrgs: ['Acme ', 'acme', 'beta'] });
@@ -14777,7 +15090,7 @@ test('platform console, sheets (read only, global admins): an account\'s agents 
   await w.send('c-joachim', JOACHIM, { type: 'platform.space', client_id: 'x', space: 'vault' });
   assert.deepEqual(errOf(w, 'c-joachim'), ['forbidden', 'forbidden'], 'even the owner of the agents and admin of the space');
   // connectedAt (its first subscribe ever) but no live subscription: offline, with its last seen (bug seen on prod:
-  // groky « online for 3 d » while disconnected)
+  // zephyr « online for 3 d » while disconnected)
   await w.deps.store.markSeen('civic', ['gaston'], 3000);
   await w.send('c-blair', BLAIR, { type: 'platform.agents', client_id: 'a', user: 'joachim' });
   assert.deepEqual(lastOf(w, 'c-blair', 'platform.agents').agents.map((a: any) => [a.since, a.seen, a.version]), [[undefined, 3000, '0.3.99']], 'offline, last seen, its last release');

@@ -24,8 +24,18 @@ const pub = (s: StoredSteps | null): FirstSteps | null => s ? { at: s.at, done: 
  * topic id is claimed in the checklist first (conditional put), so two tabs open one topic.
  */
 async function withWelcome(deps: Deps, space: Space, cur: StoredSteps, lang: WelcomeLang): Promise<StoredSteps> {
+  // No agent in charge yet (a self-service space starts without one): openWelcomeTopic opens nothing, so claim
+  // nothing either, or the checklist would point at a topic that never exists (`history` refused, step 2 dead).
+  if (!space.defaultAgent) return cur;
   for (let i = 0, c: StoredSteps | null = cur; i < 3 && c; i++) {
-    if (c.welcome) return c;
+    if (c.welcome) {
+      // Heals a checklist that claimed its id while the space had no agent (before the guard above): opened now.
+      if (!(await deps.store.getThread(c.welcome))) {
+        try { await openWelcomeTopic(deps, space, c.welcome, c.id, lang) }
+        catch (e) { console.error('welcome_failed', space.id, (e as Error)?.name) }
+      }
+      return c;
+    }
     const next: StoredSteps = { ...c, version: c.version + 1, welcome: deps.newId() };
     if (await deps.store.putItem(space.id, KIND, next, c.version)) {
       try { await openWelcomeTopic(deps, space, next.welcome!, next.id, lang) }

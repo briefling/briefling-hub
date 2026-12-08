@@ -271,10 +271,35 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 :root[data-theme="dark"] .conv.topic>.state{--kp:#7fb0ff}
 :root[data-theme="dark"] .conv.work>.state{--kp:#ffb066}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .conv.topic>.state{--kp:#7fb0ff}:root:not([data-theme="light"]) .conv.work>.state{--kp:#ffb066}}
-.conv.topic>.state::before,.conv.work>.state::before{content:'';position:absolute;left:0;right:0;top:0;height:4px;pointer-events:none;
+/* The band is an element (main.ts bandEl, <i class="band">), not ::before: it clips the strip that moves in it (below). */
+.conv.topic>.state>.band,.conv.work>.state>.band{position:absolute;left:0;right:0;top:0;height:4px;overflow:hidden;pointer-events:none;
   background:linear-gradient(90deg,var(--h1),var(--h2),var(--h3))}
 .conv.topic>.state::after,.conv.work>.state::after{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none;
   background:radial-gradient(ellipse 60% 110% at 50% -8%,color-mix(in srgb,var(--h1) 12%,transparent),color-mix(in srgb,var(--h2) 5.4%,transparent) 50%,transparent)}
+/* Agent at work (Dec 3, mock v2 of the Lounge topic): `.conv.live` (client/src/main.ts agentWorking, the « working »
+   chip's state) makes the band's light run along its gradient (2.4 s), the band glow in pulses (1.2 s) and the halo under
+   it pulse with it. No agent at work: the band stays still and dimmed. Reduced motion: still, but lit.
+   Compositor only (Dec 7): Safari reloaded the app for its energy use while an agent worked, because the band animated
+   background-position and box-shadow, a full repaint at every frame. Now only `transform` and `opacity` move: the light
+   is a strip 3 bands wide (its gradient period = 2 bands) that slides one period in the clipping .band, the glow is a
+   box-shadow drawn once on ::before whose opacity pulses. Measured in test/ui-render.py step 139's set-up (Chromium
+   trace): paints per second while live 122 → about 1. Never animate a paint property here (or in any loop). */
+.conv.topic>.state,.conv.work>.state{--speed:1.2s;--glow:1.1}
+.conv.topic>.state::before,.conv.work>.state::before{content:'';position:absolute;left:0;right:0;top:0;height:4px;pointer-events:none;opacity:0;
+  box-shadow:0 0 calc(14px*var(--glow)) calc(1px*var(--glow)) color-mix(in srgb,var(--h2) 70%,transparent)}
+.conv.topic:not(.live)>.state>.band,.conv.work:not(.live)>.state>.band{opacity:.38;filter:saturate(.55)}
+.conv.topic:not(.live)>.state::after,.conv.work:not(.live)>.state::after{opacity:.45}
+.conv.live.topic>.state>.band::before,.conv.live.work>.state>.band::before{content:'';position:absolute;left:0;top:0;bottom:0;width:300%;
+  background:linear-gradient(90deg,var(--h1),var(--h2),var(--h3),var(--h2),var(--h1)) 0 0/calc(100%/1.5) 100%;
+  will-change:transform;animation:band-flow calc(var(--speed)*2) linear infinite}
+.conv.live.topic>.state::before,.conv.live.work>.state::before{animation:band-glow var(--speed) ease-in-out infinite alternate}
+.conv.live.topic>.state::after,.conv.live.work>.state::after{animation:band-halo var(--speed) ease-in-out infinite alternate}
+@keyframes band-flow{from{transform:translateX(calc(-100%/1.5))}}
+@keyframes band-glow{from{opacity:.3}to{opacity:1}}
+@keyframes band-halo{from{opacity:.7}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.conv.live.topic>.state>.band::before,.conv.live.work>.state>.band::before{animation:none}
+  .conv.live.topic>.state::before,.conv.live.work>.state::before{animation:none;opacity:.7}
+  .conv.live.topic>.state::after,.conv.live.work>.state::after{animation:none}}
 .kind-pill{display:inline-flex;align-items:center;font-size:11px;font-weight:600;padding:1px 8px;border-radius:20px;white-space:nowrap;
   color:var(--kp);background:color-mix(in srgb,var(--kp) 13%,transparent)}
 .kind-pill .with-ic{gap:4px}
@@ -411,18 +436,22 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 /* Thread Summary: a card of the conversation-card family (band + round icon), coloured by the thread's state
    (summaryTone): border and a light tint of --k/--ks. Phone: the block sits above the scrolling messages, so its body
    is capped and scrolls inside. */
-.sumcard{--k:var(--run);--ks:var(--run-s);flex-shrink:0;position:relative;z-index:1;box-shadow:0 1px 2px var(--shadow),0 6px 18px var(--shadow);margin:8px 16px 0;border:1.5px solid color-mix(in srgb,var(--k) 55%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--ks) 35%,var(--card));overflow:hidden;font-size:13.5px}
+/* Summary (main.ts summaryEl): a 22 px line glued under the header, tinted by the thread; its detail opens OVER the
+   messages (absolute under the line, z above .pill-wrap) and scrolls inside, so opening or folding moves nothing. */
+.sumcard{--k:var(--run);--ks:var(--run-s);flex-shrink:0;position:relative;z-index:6;margin:0;border-bottom:1px solid color-mix(in srgb,var(--k) 30%,var(--line));background:color-mix(in srgb,var(--ks) 70%,var(--bg));font-size:13.5px}
 .sumcard.t-done{--k:var(--done);--ks:var(--done-s)}
 .sumcard.t-you{--k:var(--you);--ks:var(--you-s)}
-.sumcard>summary{list-style:none;cursor:pointer;padding:7px 12px}
+.sumcard>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:7px;height:26px;padding:0 12px 0 14px;font-size:12.5px;color:var(--text);min-width:0}
 .sumcard>summary::-webkit-details-marker{display:none}
-.sumcard>summary .k-ic{width:24px;height:24px}
+.sumcard .sc-lic{flex:none;display:inline-flex;color:var(--k)}
+.sumcard .sc-l{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sumcard .sc-new{flex:none;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--k-on);background:var(--k);border-radius:999px;padding:0 6px;line-height:15px}
 .sumcard>summary>svg{flex:none;color:var(--muted);transition:transform .15s}
-.sumcard .sc-chip{margin-left:auto;min-width:0;display:flex}
-.sumcard .sc-chip .chip{margin:0;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.sumcard:not([open])>summary>svg{transform:rotate(-90deg)}
+.sumcard[open]>summary>svg{transform:rotate(180deg)}
+.sumcard>summary:hover{background:color-mix(in srgb,var(--ks) 60%,var(--card))}
 .sumcard .sc-at{color:var(--muted);font-size:12.5px}
-.sumcard .sc-body{padding:10px 14px 12px}
+.sumcard .sc-body{position:absolute;top:100%;left:0;right:0;max-height:calc(var(--vvh,100vh) * .6);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:10px 14px 12px;
+  background:color-mix(in srgb,var(--ks) 30%,var(--card));border-bottom:1.5px solid color-mix(in srgb,var(--k) 45%,var(--line));box-shadow:0 10px 24px var(--shadow-l)}
 .sumcard .sc-st{margin:0 0 8px;overflow-wrap:anywhere}
 .sumcard .sc-sec{display:flex;gap:9px;margin:6px 0}
 .sumcard .sc-ic{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;margin-top:1px}
@@ -503,9 +532,9 @@ html.resizing,html.resizing *{cursor:col-resize!important;user-select:none!impor
 .ld-dec .linkbtn{font-size:inherit}
 .sumcard .sc-wait{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--wait-s);color:var(--wait);font-weight:600;font-size:12.5px;max-width:100%;box-sizing:border-box}
 .sumcard .sc-wait svg{flex:none}
-/* 35 % of the VISIBLE height (--vvh shrinks with the keyboard; vh does not, and squeezed the messages to nothing). */
+.sumcard>summary .sc-wait{flex:0 1 auto;min-width:0;max-width:45%;margin:0;padding:0 8px;line-height:16px;font-size:11.5px}
+.sumcard>summary .sc-wait>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media (max-width:700px){.suggest{left:0;right:0;min-width:0}.sug{min-height:44px}}
-@media (max-width:700px){.sumcard{margin:8px 10px 0}.sumcard .sc-body{max-height:calc(var(--vvh,100vh) * .35);overflow-y:auto;overscroll-behavior:contain}}
 
 /* Sub-entries of a space: smaller, attached by a line under the space icon,
    discreet active state (not the white card of a selected thread) with a marker on the line. */
@@ -1150,10 +1179,15 @@ input::placeholder,textarea::placeholder{color:var(--ph);font-style:italic;opaci
 .working .w-meta{flex:none;color:var(--faint)}
 /* Agent's browser thumbnail (protocol/browser.ts) under the working line: small, a click enlarges it. */
 .w-browser{position:relative;display:block;flex-shrink:0;/* .msgs is a flex column: overflow:hidden would let it shrink to a sliver */
-  margin:8px 26px 0 70px;padding:3px;border:0;border-radius:9px;overflow:hidden;background:var(--line);cursor:zoom-in;width:166px;max-width:calc(100% - 96px);isolation:isolate;
-  animation:wb-halo 2.4s ease-in-out infinite;transition:box-shadow .8s}
-@keyframes wb-halo{0%,100%{box-shadow:0 0 4px 0 color-mix(in srgb,var(--run) 35%,transparent)}50%{box-shadow:0 0 16px 2px color-mix(in srgb,var(--run) 65%,transparent)}}
-.w-browser.still{animation:none;box-shadow:0 0 4px 0 color-mix(in srgb,var(--run) 20%,transparent)}
+  margin:8px 26px 0 70px;padding:3px;border:0;border-radius:9px;background:var(--line);cursor:zoom-in;width:166px;max-width:calc(100% - 96px);isolation:isolate}
+/* The halo around it pulses by opacity on a shadow drawn once (::before), never an animated box-shadow (a repaint at
+   every frame: Safari reloads the app for its energy use, see .band). The button no longer clips (the halo is outside
+   it): .wb-ring clips the rotating light instead. */
+.w-browser::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;opacity:.35;
+  box-shadow:0 0 16px 2px color-mix(in srgb,var(--run) 65%,transparent);animation:wb-halo 2.4s ease-in-out infinite;transition:opacity .8s}
+@keyframes wb-halo{50%{opacity:1}}
+.w-browser.still::before{animation:none;opacity:.25}
+.wb-ring{position:absolute;inset:0;z-index:-1;border-radius:inherit;overflow:hidden;pointer-events:none}
 .w-browser.big{width:min(526px,calc(100% - 96px));cursor:zoom-out}
 /* Live look (Nov 13): a light runs around the frame. Two stable rotating layers, fast and bright / slow and pale,
    crossfaded by .still (no new capture for BROWSER_STILL_MS), so the rotation never jumps. Sized as a square larger
@@ -1171,9 +1205,11 @@ input::placeholder,textarea::placeholder{color:var(--ph);font-style:italic;opaci
 @keyframes wb-in{from{opacity:0}}
 .wb-live{position:absolute;left:7px;top:7px;display:flex;align-items:center;gap:3px;padding:0 5px 0 4px;border-radius:8px;background:rgba(20,20,22,.72);color:#fff;font-size:9px;font-weight:600;letter-spacing:.02em;line-height:14px;pointer-events:none}
 .w-browser.big .wb-live{left:10px;top:10px;gap:4px;padding:1px 7px 1px 6px;border-radius:9px;font-size:11px;line-height:16px}
-.wb-dot{flex:none;width:6px;height:6px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 0 rgba(239,68,68,.7);animation:wb-dot 1.4s ease-out infinite}
-@keyframes wb-dot{70%{box-shadow:0 0 0 5px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
-@media (prefers-reduced-motion:reduce){.w-browser,.wb-glow,.wb-cur,.wb-dot{animation:none}.wb-glow.fast{opacity:0}.wb-glow.slow{opacity:.45}}
+.wb-dot{flex:none;width:6px;height:6px;border-radius:50%;background:#ef4444;position:relative}
+/* Its ripple: a copy of the dot that grows (6 → 16 px) and fades, by transform and opacity (was a box-shadow spread). */
+.wb-dot::after{content:'';position:absolute;inset:0;border-radius:50%;background:rgba(239,68,68,.7);opacity:0;animation:wb-dot 1.4s ease-out infinite}
+@keyframes wb-dot{0%{opacity:1;transform:none}70%,100%{opacity:0;transform:scale(2.667)}}
+@media (prefers-reduced-motion:reduce){.w-browser::before,.wb-glow,.wb-cur,.wb-dot::after{animation:none}.wb-glow.fast{opacity:0}.wb-glow.slow{opacity:.45}}
 /* Background work line: a button (opens the info panel) that looks like the working line. */
 button.working{font:inherit;font-size:13px;background:none;border:0;padding:0;text-align:left;max-width:calc(100% - 96px)}
 .working.w-click{cursor:pointer}.working.w-click:hover .w-who,.working.w-click:focus-visible .w-who{text-decoration:underline;text-underline-offset:2px}
@@ -1210,8 +1246,23 @@ button.working{font:inherit;font-size:13px;background:none;border:0;padding:0;te
 .composer textarea:disabled{opacity:.45}
 .conv .foot{display:contents}
 .conv .heads,.conv .bans{display:contents} /* main.ts convHeads: a stable slot for morphdom, no layout of its own */
-.typing{margin:0 26px 4px;font-size:12px;color:var(--muted);font-style:italic;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list.feed .foot>.typing{margin:0 4px}
+.typing{display:flex;align-items:center;gap:7px;margin:0 26px 5px;font-size:12px;color:var(--muted);min-width:0;animation:ty-in .2s ease-out}
+/* « X écrit » (composerview.ts typingEl): stacked 20 px faces (2, then « +N »), a bubble of hopping dots, the names. */
+.ty-avs{display:flex;flex:none}
+.ty-avs>.avatar{width:20px;height:20px;border-radius:50%;font-size:10px;margin:0;box-shadow:0 0 0 2px var(--bg)}
+.ty-avs>.avatar+.avatar{margin-left:-6px}
+.ty-avs>.ty-more{background:var(--line);color:var(--ink);font-size:9.5px;font-weight:600}
+.ty-dots{flex:none;display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 7px;border-radius:9px 9px 9px 3px;background:var(--card);border:1px solid var(--line)}
+.ty-dots>i{width:4px;height:4px;border-radius:50%;background:var(--muted);animation:ty-hop 1.2s ease-in-out infinite}
+.ty-dots>i:nth-child(2){animation-delay:.15s}.ty-dots>i:nth-child(3){animation-delay:.3s}
+.ty-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes ty-hop{0%,60%,100%{transform:none;opacity:.45}30%{transform:translateY(-3px);opacity:1}}
+@keyframes ty-in{from{opacity:0;transform:translateY(3px)}}
+@media (prefers-reduced-motion:reduce){.typing,.ty-dots>i{animation:none}.ty-dots>i{opacity:.7}}
+/* Lounge (Bar feed and topics): the line sits on the messages' background, no band nor line above it; 8 px of air
+   above, 6 below (the foot's gap), its first face at 14 px like the Bar's messages (a topic keeps its 26 px on desktop). */
+.list.feed .foot>.typing{margin:-2px 4px 0}
+.conv.topic .typing{margin:8px 26px 6px}
 .edit-ask{display:flex;align-items:center;gap:10px;margin:0 26px 8px;padding:7px 8px 7px 14px;border:1.5px solid var(--run);border-radius:10px;background:var(--run-s);font-size:13.5px}
 .edit-ask .ea-t{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink)}
 .edit-ask .ea-acts{display:flex;gap:6px;flex:none}
@@ -1293,7 +1344,7 @@ button.working{font:inherit;font-size:13px;background:none;border:0;padding:0;te
 .nh-k{display:grid;place-items:center;color:var(--run);background:var(--run-s)}
 .nh-k-turn{color:var(--you);background:var(--you-s)}.nh-k-approve,.nh-k-reminder{color:var(--wait);background:var(--wait-s)}
 .nh-k-lost{color:var(--err);background:var(--err-s)}.nh-k-radar{color:var(--idea);background:var(--idea-s)}
-.nh-k-memory{color:var(--teal);background:var(--calm-s)}.nh-k-invite{color:var(--done);background:var(--done-s)}
+.nh-k-memory{color:var(--teal);background:var(--calm-s)}.nh-k-invite{color:var(--done);background:var(--done-s)}.nh-k-pilot{color:var(--pri);background:var(--calm-s)}
 .nh-tx{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
 .nh-t{font-size:13px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nh-s{font-size:11.5px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1496,6 +1547,7 @@ html.sp-dragging .side .sp-mute,html.sp-dragging .side .sp-gear{visibility:hidde
 .sp-tab{display:inline-flex;align-items:center;gap:6px;padding:9px 10px 8px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--muted);white-space:nowrap;cursor:pointer}
 .sp-tab:hover{color:var(--ink)}.sp-tab.on{color:var(--ink);border-bottom-color:var(--pri)}
 .sp-tab-dot{width:6px;height:6px;border-radius:50%;background:var(--pri)}
+.sp-tab-n{font-size:11.5px;background:var(--you);color:#fff;border-radius:10px;padding:1px 7px}
 .sp-actions.sp-savebar{margin:0;padding:10px 22px;border-top:1px solid var(--line);background:var(--panel);flex-shrink:0}
 .sp-savebar .sp-state{flex:1;min-width:0;font-size:13.5px;color:var(--muted)}
 .settings .sp-savebar .err.sp-err{margin:0;display:inline}
@@ -1930,7 +1982,7 @@ html.ios-app:has(.shell.pane-conv) .topcap{background-color:var(--card)} /* not 
   html.kb-up .conv .state{padding-top:2px;padding-bottom:6px}
   html.kb-up .conv .state .crumb>.from,html.kb-up .conv .state .crumb>.cost,html.kb-up .conv .state .acts{display:none}
   html.kb-up .conv .state h1{flex-basis:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;overflow-wrap:normal}
-  html.kb-up .conv .heads .await,html.kb-up .conv .heads .sumcard{display:none}
+  html.kb-up .conv .heads .await,html.kb-up .conv .heads .sumcard,html.kb-up .conv .heads .obar{display:none}
   html.ios.kb-up .conv:not(.empty) .composer{padding-bottom:60px} /* docked composers only: the new-topic card is centred */
   html.ios.kb-up .sheet:has(input:focus){padding-bottom:60px} /* a bottom sheet's field (« New group… »): same form bar */
 }
@@ -1945,6 +1997,8 @@ html.ios-app:has(.shell.pane-conv) .topcap{background-color:var(--card)} /* not 
 .docp{display:flex;flex-direction:column;min-width:0;min-height:0;border-left:1px solid var(--line);background:var(--panel)}
 @media (max-width:1100px){.docp{position:fixed;top:0;right:0;bottom:0;width:min(720px,100vw);z-index:22;box-shadow:-4px 0 24px var(--shadow-l)}}
 @media (max-width:700px){.docp{left:0;width:auto;border-left:0;box-shadow:none;padding-top:env(safe-area-inset-top)}}
+/* « Open in a window » (client/src/popout.ts): the pane alone, filling its popup at any width. */
+.docp.docw{position:fixed;inset:0;width:auto;border:0;box-shadow:none;padding-top:0}
 .docp-head{display:flex;align-items:center;gap:2px;padding:10px 8px 8px 16px;border-bottom:1px solid var(--line)}
 .docp-tit{flex:1;min-width:0;margin-right:6px}.docp-t{font-size:15px;font-weight:700;line-height:1.3;overflow-wrap:anywhere}.docp-s{font-size:12px;color:var(--muted)}
 .docp-ver{position:relative;display:inline-block;margin-left:6px;vertical-align:middle;font-size:12px;line-height:18px;padding:0 16px 0 7px;border-radius:999px;background:var(--line) no-repeat right 5px center/8px 5px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 5'%3E%3Cpath d='M0 0h8L4 5z' fill='%23888'/%3E%3C/svg%3E");color:var(--muted);cursor:pointer}
@@ -1983,9 +2037,45 @@ html.ios-app:has(.shell.pane-conv) .topcap{background-color:var(--card)} /* not 
 .btn.ic.info-btn.on{color:var(--ink);background:var(--hover)}
 /* « Secret » dialog and line (client/src/secret.ts) */
 .dlg select{font:inherit;font-size:14px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+/* « Share a secret » (client/src/secretview.ts): header band, « To » menu grouped by role, kinds as segments, eye, note */
+.dlg.sec-dlg{width:min(460px,100%);padding:0;overflow:visible}
+.sec-hd{display:flex;gap:12px;align-items:center;padding:18px 20px 14px;border-radius:14px 14px 0 0;background:linear-gradient(135deg,var(--you-s),var(--card) 75%);border-bottom:1px solid var(--line)}
+.sec-ic{flex:none;width:38px;height:38px;border-radius:11px;display:grid;place-items:center;background:var(--pri);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--pri) 35%,transparent)}
+.sec-sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.sec-bd{padding:2px 20px 0}.sec-bd>.sp-field:first-child{margin-top:14px}
+.sec-to-wrap{position:relative}
+.sec-to,.sec-row{display:flex;align-items:center;gap:9px;width:100%;text-align:left;font:inherit;font-size:14px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 10px;cursor:pointer}
+.sec-to:hover{border-color:var(--faint)}.sec-to[aria-expanded=true]{border-color:var(--pri)}
+.sec-to .avatar,.sec-row .avatar{position:relative;width:24px;height:24px;font-size:11px;margin:0;border-radius:50%}
+.sec-to .pdot,.sec-row .pdot{position:absolute;right:-2px;bottom:-2px;width:8px;height:8px;box-shadow:0 0 0 2px var(--card)}
+.sec-to .grow{flex:1}.sec-to>svg{color:var(--muted)}
+.sec-row-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sec-tag{font-size:11px;font-weight:600;color:var(--pri);background:color-mix(in srgb,var(--pri) 12%,transparent);border-radius:6px;padding:1px 6px}
+.sec-menu{position:absolute;z-index:5;top:calc(100% + 4px);left:0;right:0;max-height:260px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px var(--shadow-l);padding:4px;animation:pop-in .12s ease-out}
+.sec-grp{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:7px 8px 3px}
+.sec-row{border:0;border-radius:8px;padding:6px 8px}.sec-row:hover:not(.off){background:var(--hover)}.sec-row.on{background:color-mix(in srgb,var(--pri) 10%,transparent)}
+.sec-row small{margin-left:auto;font-size:11.5px;color:var(--muted)}.sec-row>svg{color:var(--pri);flex:none}
+.sec-row.off{opacity:.5;cursor:not-allowed}
+.sec-kinds{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.sec-kind{display:flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.sec-kind:hover{border-color:var(--faint)}.sec-kind.on{border-color:var(--pri);color:var(--pri);background:color-mix(in srgb,var(--pri) 9%,transparent);font-weight:600}
+.dlg input.sec-mono,.sec-val-wrap input{font-family:var(--mono, ui-monospace, monospace);font-size:13px}
+.sec-val-wrap{position:relative;display:flex}.sec-val-wrap>input,.sec-val-wrap>textarea{flex:1;min-width:0}.sec-val-wrap>input{padding-right:38px}
+.sec-eye{position:absolute;right:4px;top:50%;translate:0 -50%;border:0;background:transparent;color:var(--muted);padding:5px;border-radius:7px;cursor:pointer;display:grid}.sec-eye:hover{color:var(--ink);background:var(--hover)}
+.sec-note{display:flex;gap:8px;align-items:flex-start;margin-top:14px;padding:9px 11px;border-radius:10px;background:var(--done-s);color:var(--done);font-size:12.5px;line-height:1.4}.sec-note svg{flex:none;margin-top:1px}
+.sec-dlg .dlg-err{margin:10px 0 0}
+.dlg-btns.sec-ft{padding:0 20px 16px}
 .dlg textarea.sec-val{font-family:var(--mono, ui-monospace, monospace);font-size:12.5px;resize:vertical}
 .sec-line .md svg{vertical-align:-2px}
 .sec-st.received{color:var(--ok, #2e7d32)}.sec-st.failed{color:var(--err, #c62828)}
+/* Secret offered by an agent (client/src/secretoffer.ts): Reveal for its human only, then revealed / expired. */
+.sec-st.revealed{color:var(--ok, #2e7d32)}.sec-st.expired,.sec-st.offered{color:var(--muted)}
+.btn.sec-reveal{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;margin-left:4px;font-size:12.5px;vertical-align:middle}
+.sec-offer .sec-err{margin-top:4px;font-size:12.5px}
+.btn.sec-act{display:inline-flex;align-items:center;gap:6px}.btn.sec-act svg{flex:none}
+.sec-file{display:flex;align-items:center;gap:8px;margin-top:14px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.sec-file-n{font-family:var(--mono, ui-monospace, monospace);font-size:13px;overflow-wrap:anywhere;flex:1}.sec-file-s{color:var(--muted);font-size:12.5px;white-space:nowrap}
+.dlg textarea.sec-val.masked{filter:blur(5px);user-select:none}
 /* Agent web preview: line in the conversation (like the secret line) and the full-viewport overlay (iframe of the
    preview origin). Safe areas: the installed phone PWA draws under the status bar. */
 .k-preview{--k:var(--done);--ks:var(--done-s)}
@@ -1994,6 +2084,37 @@ html.ios-app:has(.shell.pane-conv) .topcap{background-color:var(--card)} /* not 
 .pv-dead .k-band{padding:8px 12px}.pv-dead .k-ic{opacity:.7}.pv-dead .k-lab{flex:1;min-width:0}.pv-dead .k-t{font-weight:600}
 .pv-dead .pv-reshare{flex:none;border-radius:999px;padding:5px 12px}
 .msgs .sc-in>.pv-line{flex-shrink:0}
+/* Active previews of the conversation (previewview.ts previewBans): one banner each, above the messages */
+/* Open bar (client/src/openbar.ts): what is open in the conversation, one 26 px line above the Summary (same family:
+   neutral tint), a pill per item, latest first; the chevron's detail lies OVER the messages like the Summary's (absolute
+   under the line, fixed max height, scrolled inside), so opening or folding moves nothing. */
+.obar{flex-shrink:0;position:relative;z-index:7;margin:0;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--card) 60%,var(--bg));font-size:13px}
+.obar>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 10px;min-width:0}
+.obar>summary::-webkit-details-marker{display:none}
+.obar>summary:hover{background:color-mix(in srgb,var(--card) 90%,var(--bg))}
+.obar>summary>svg{flex:none;color:var(--muted);transition:transform .15s}
+.obar[open]>summary>svg{transform:rotate(180deg)}
+.obar .ob-pills{flex:1;min-width:0;display:flex;gap:5px;overflow:hidden;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent)}
+/* Each pill and row wears its card's colour (--k/--ks of .k-doc, violet; previews, screens and voice: the preview card's green). */
+.obar .k-web,.obar .k-screen,.obar .k-voice{--k:var(--done);--ks:var(--done-s)}
+.obar .ob-pill{flex:none;display:inline-flex;align-items:center;gap:5px;max-width:200px;height:22px;padding:0 9px 0 7px;border:1px solid color-mix(in srgb,var(--k) 35%,var(--line));border-radius:999px;background:color-mix(in srgb,var(--ks) 70%,var(--card));color:var(--text);font:inherit;font-size:13px;line-height:1;cursor:pointer;min-height:0}
+.obar .ob-pill>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.obar .ob-pill>svg{flex:none;color:var(--k)}
+.obar .ob-pill:hover:not(:disabled){border-color:color-mix(in srgb,var(--k) 70%,var(--line))}
+.obar .ob-pill.on{border-color:var(--k);background:var(--ks);font-weight:600}
+.obar .ob-pill:disabled{cursor:default;opacity:1}
+.obar .ob-n{flex:none;font-size:11px;font-weight:700;color:var(--muted)}
+.obar .ob-body{position:absolute;top:100%;left:0;right:0;max-height:min(206px,calc(var(--vvh,100vh) * .5));overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:4px 0;
+  background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 8px 18px rgba(0,0,0,.18)}
+.obar .ob-row{display:flex;align-items:center;gap:9px;min-height:36px;padding:3px 12px;font-size:13px}
+.obar .ob-row+.ob-row{border-top:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.obar .ob-row.on{background:color-mix(in srgb,var(--pri) 8%,transparent)}
+.obar .ob-ic{flex:none;display:inline-flex;color:var(--k)}
+.obar .ob-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.obar .ob-d{color:var(--muted)}
+.obar .ob-t .err{margin:0;padding:0;background:none;border-radius:0}
+.obar .ob-row .btn{flex:none;padding:3px 11px;min-height:0;font-size:12.5px}
+@media (max-width:700px){.obar .ob-pill{max-width:140px}.obar .ob-row{gap:7px;padding:3px 10px}.obar .ob-row .btn{padding:3px 9px}}
 /* Visitor link on the preview card (main.ts visitBox): the live line + Revoke, then the link with Copy / Share. */
 .pv-visit{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
 .pv-visit-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -2059,7 +2180,8 @@ html.ios-app:has(.shell.pane-conv) .topcap{background-color:var(--card)} /* not 
 .switch.on{color:var(--ink)}.switch.on .sw-track{background:var(--pri);border-color:var(--pri)}.switch.on .sw-knob{transform:translateX(12px);background:#fff}
 .switch:focus-visible .sw-track{outline:2px solid var(--pri);outline-offset:2px}
 /* Feed: the cups watermark of the Lounge (header, pinned band and composer stay clean) */
-.list.feed>header,.list.feed>.foot{background:var(--panel)}
+.list.feed>header{background:var(--panel)}
+.list.feed>.foot{border-top:0}
 .list.feed .feed-msgs{flex:1;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;padding:0}
 .list.feed .feed-msgs>.sc-in{flex:1 0 auto;display:flex;flex-direction:column;padding:6px 0 10px}
 .list.feed .feed-msgs>.sc-in>*{flex-shrink:0}
@@ -2342,7 +2464,8 @@ button.fs-row{cursor:pointer}button.fs-row:hover{background:color-mix(in srgb,va
   .composer.editing,.composer.dropping{border-top-color:var(--wait);box-shadow:none}
   .composer.dropping{border-top-color:var(--pri)}
   .list.feed>.foot{padding:0}
-  .list.feed>.foot .composer{border-top:0} /* the foot draws the line */
+  .list.feed .foot>.typing,.conv.topic .typing{margin:8px 14px 0}
+  .conv.topic .typing{margin-bottom:6px}
   .list.feed .foot>.err{margin:6px 12px}
   .conv.empty .composer{width:calc(100% - 16px);margin:0 auto;border:1px solid var(--line);border-radius:12px;padding:8px 10px} /* New topic screen: centred card, no home-indicator gap */
 }
@@ -2626,6 +2749,22 @@ button.rm-check:hover{border-color:var(--rmc)}button.rm-check:active{transform:s
 .rc-sp{font-weight:600;color:var(--text)}
 .now-tree .rc-s .chip{margin:0 0 0 6px;font-size:11px;padding:0 6px;vertical-align:1px}.now-tree .rc-tgs .chip:first-child{margin-left:0}
 .now-tree .await-line{font-size:12px;margin-top:1px}
+/* Now › Active by kind of decision (recentsview.ts groupsEl): the list's section titles, a discreet hint after the
+   count; « your turn since » red past 7 days; « Work my turns » closes the tags row; the focus card (focusEl). */
+.now-groups>.group{padding:14px 8px 4px 10px}.now-groups>.group:first-child{padding-top:4px}
+.now-g-hint{font-weight:400;text-transform:none;letter-spacing:0;color:var(--faint)}
+.rc-w.late{color:var(--danger);font-weight:600}
+.now-focus-btn{flex:none;margin-left:auto;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px}
+.now-focus{margin:8px 12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);display:flex;flex-direction:column;gap:6px}
+.now-f-top{display:flex;align-items:center;gap:10px}.now-f-of{flex:none;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.now-focus>.group{padding:6px 0 0}.now-focus>.now-tree{padding:0}
+.now-f-act{display:flex;gap:8px;justify-content:flex-end;padding-top:4px}
+/* Its body: the thread's own Summary and pending card (main.ts focusBody), stacked. */
+.now-f-body{display:flex;flex-direction:column;gap:10px;min-width:0;padding:0 4px}
+/* The Summary as plain text (no folding card); the pending card stays the thread's own, frame and band. */
+.now-f-sum{font-size:13.5px;color:var(--text)}.now-f-st{margin:0}
+.now-f-next{margin:6px 0 0;padding-left:18px;color:var(--muted);font-size:13px}.now-f-who{color:var(--faint)}
+.now-f-body>.await,.now-f-body>.ask{margin:0}
 /* Applets v2 fields (docs/design-applets.md) */
 .apl-opt{margin-left:6px;font-size:12px;font-weight:400;color:var(--faint)}
 .apl-unit{display:flex;align-items:center;gap:8px}.apl-unit input{flex:1;min-width:0}.apl-u{flex:none;font-size:13px;color:var(--muted)}
@@ -2765,6 +2904,11 @@ button.rm-check:hover{border-color:var(--rmc)}button.rm-check:active{transform:s
 .pc-card .pc-at{flex:none;font-size:12px;color:var(--muted)}
 .pc-card .pc-empty{padding:8px;font-size:13px;color:var(--muted)}
 .pc-card.sheet .pc-row{min-height:44px;font-size:15.5px}
+/* Inbound mail address of an agent on its person card (client/src/personcardview.ts mailRow) */
+.pc-card .pc-mail-row{display:flex;align-items:center;gap:4px;margin:0 8px}
+.pc-card .pc-addr{flex:1;min-width:0;padding:5px 8px;border-radius:8px;background:var(--chip);font-size:12.5px;overflow-wrap:break-word;user-select:all}
+.pc-card .pc-copy.done{color:var(--ok,var(--run))}
+.pc-card .pc-mail-help{padding:4px 9px 0;font-size:11.5px;line-height:1.4;color:var(--muted)}
 /* Identity card of an agent (client/src/agentcardsview.ts): on its person card, and in Settings › Agents */
 .pc-card .idc-pc{margin:0 0 4px}
 .pc-card .idc-text{margin:0 8px;padding:7px 9px;border-radius:8px;background:var(--chip);font-size:13px;line-height:1.4;white-space:pre-wrap;overflow-wrap:anywhere;max-height:150px;overflow-y:auto}
@@ -2934,7 +3078,12 @@ button.rm-check:hover{border-color:var(--rmc)}button.rm-check:active{transform:s
 /* Phone: the pill sits under the view's header instead of over its title. */
 @media (max-width:700px){.netbar.update{top:calc(62px + env(safe-area-inset-top))}}
 /* Voice mode of the composer (client/src/voicemodeview.ts): the switch, Stop reading, and Talk in place of attach / record */
-.vm-player{display:flex;align-items:center;gap:8px;margin:0 26px;padding:4px 6px 4px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13px;color:var(--ink)}
+/* The player and the field read as one block. Wide screen: the player is the top of the field's card
+   (same side margins and frame, rounded top, the field's top corners squared, its top rule as the divider). Phone
+   (below): a full-width band, no corners nor frame, a top rule only, the field's own top rule dropped. */
+.vm-player{display:flex;align-items:center;gap:8px;margin:0 26px;padding:4px 6px 4px 14px;border:1px solid var(--line);border-bottom:0;border-radius:14px 14px 0 0;background:var(--card);font-size:13px;color:var(--ink)}
+.list.feed .vm-player{margin:0 10px}
+.vm-player+.composer{border-top-left-radius:0;border-top-right-radius:0}
 .vm-player .vm-who{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vm-player .btn{display:inline-flex;align-items:center;gap:5px;flex:none}
 .vm-player .vm-eq{display:inline-flex;align-items:flex-end;gap:2px;height:12px;flex:none}
@@ -2943,7 +3092,7 @@ button.rm-check:hover{border-color:var(--rmc)}button.rm-check:active{transform:s
 .vm-player.paused .vm-eq i{animation:none;height:40%;opacity:.5}
 @keyframes vm-eq{0%,100%{height:30%}50%{height:100%}}
 @media (prefers-reduced-motion:reduce){.vm-player .vm-eq i{animation:none;height:60%}}
-@media (max-width:700px){.vm-player{margin:0 8px}}
+@media (max-width:700px){.vm-player,.list.feed .vm-player{margin:0;padding:4px 6px 4px 12px;border:0;border-top:1px solid var(--line);border-radius:0}.conv .vm-player+.composer:not(.editing):not(.dropping){border-top-color:transparent}}
 /* Closed (client/src/closedview.ts): timeline of the last weeks + list by week and day. Wide list (alone across the
    width): the timeline is a left column of week rows; narrow (a conversation open next to it, phone): a band of week
    columns above the list. Decided on the list's own width (container query), not the window's. */

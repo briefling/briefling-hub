@@ -19,6 +19,13 @@ export function mailTarget(addr: string, domain: string): { agent: string; space
   return AGENT_RE.test(agent) && SPACE_ID_RE.test(space) ? { agent, space } : null;
 }
 
+/** The address of `agent` in `space` (shown on its person card), or null when that would not reach it (no domain). */
+export function agentMail(agent: string, space: string, domain: string | undefined): string | null {
+  if (!domain) return null;
+  const a = `${agent}+${space}@${domain}`.toLowerCase();
+  return mailTarget(a, domain) ? a : null;
+}
+
 /** SES receipt verdicts (Lambda event `receipt`): status PASS | FAIL | GRAY | PROCESSING_FAILED (DISABLED for scans off). */
 export interface SesVerdicts {
   spamVerdict?: { status?: string }; virusVerdict?: { status?: string };

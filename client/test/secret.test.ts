@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encryptSecret, secretFormError, suggestName } from '../src/secret.ts';
+import { readFileSync } from 'node:fs';
+import { encryptSecret, openOffer, openOfferBytes, revealKey, secretFormError, suggestName } from '../src/secret.ts';
 import { SECRET_CT_RE, SECRET_INFO, SECRET_IV_RE, SECRET_KEY_RE, secretAad } from '../../protocol/secret.ts';
 
 const raw = (s: string) => new Uint8Array(Buffer.from(s, 'base64url'));
@@ -39,4 +40,26 @@ test('secret form: name shape, empty and oversized values; a free label becomes 
   assert.equal(suggestName('Mot de passe DB'), 'MOT_DE_PASSE_DB');
   assert.equal(suggestName('  2fa github!'), 'FA_GITHUB');
   assert.equal(suggestName('***'), '');
+});
+
+test('openOffer: opens what the plugin sealed (vault.seal, hermes-plugin/tests/secret-offer-vector.json); relabelled or another key: refused', async () => {
+  const v = JSON.parse(readFileSync(new URL('../../hermes-plugin/tests/secret-offer-vector.json', import.meta.url), 'utf8'));
+  const priv = await crypto.subtle.importKey('jwk', v.browser_jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  const k = { epk: v.epk, priv }, meta = { space: v.space, thread: v.thread, msg: v.msg, agent: v.agent, name: v.name, kind: v.kind };
+  assert.equal(await openOffer(k, v.agent_public, meta, v.iv, v.ct), v.value);
+  await assert.rejects(openOffer(k, v.agent_public, { ...meta, msg: 'm-2' }, v.iv, v.ct), 'moved to another line');
+  await assert.rejects(openOffer(k, v.agent_public, { ...meta, name: 'OTHER' }, v.iv, v.ct), 'renamed');
+  const other = await revealKey();
+  assert.match(other.epk, SECRET_KEY_RE);
+  await assert.rejects(openOffer(other, v.agent_public, meta, v.iv, v.ct), 'another tab\'s key');
+  assert.equal(other.priv.extractable, false, 'the reveal key never leaves the tab');
+});
+
+test('openOfferBytes: a file the plugin sealed (secret-offer-file-vector.json) opens byte for byte; renamed: refused', async () => {
+  const v = JSON.parse(readFileSync(new URL('../../hermes-plugin/tests/secret-offer-file-vector.json', import.meta.url), 'utf8'));
+  const priv = await crypto.subtle.importKey('jwk', v.browser_jwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+  const k = { epk: v.epk, priv }, meta = { space: v.space, thread: v.thread, msg: v.msg, agent: v.agent, name: v.name, kind: v.kind, file: v.file };
+  assert.equal(Buffer.from(await openOfferBytes(k, v.agent_public, meta, v.iv, v.ct)).toString('hex'), v.value_hex);
+  await assert.rejects(openOfferBytes(k, v.agent_public, { ...meta, file: 'release.exe' }, v.iv, v.ct), 'renamed by the hub');
+  await assert.rejects(openOfferBytes(k, v.agent_public, { ...meta, kind: 'password', file: undefined }, v.iv, v.ct), 'relabelled as text');
 });

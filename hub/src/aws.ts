@@ -163,6 +163,7 @@ const raw: Store = {
     return (await batchGet(ids.map(s => ({ pk: `SPACE#${s}`, sk: 'META' })))).map(i => toSpace(String(i.pk).slice(6), i));
   },
   async isAdmin(user) { return (await indexed('ADMINS', 'users')).includes(user) },
+  async listAdmins() { return indexed('ADMINS', 'users') },
   async createSpace(s) {
     const { id, ...item } = s;
     try {
@@ -1219,8 +1220,8 @@ const lazyKms: MasterKey = {
   unwrap: async (space, wrapped) => (await (kmsMaster ??= awsMasterKey(KMS_KEY!))).unwrap(space, wrapped),
 };
 const crypt = KMS_KEY ? new Crypt(raw, lazyKms) : null;
-const sealer = crypt ? new Sealer(crypt) : null;
-export const store: Store = crypt ? encryptedStore(raw, crypt) : raw;
+const sealer = crypt ? new Sealer(crypt, { strict: true }) : null;
+export const store: Store = crypt ? encryptedStore(raw, crypt, { strict: true }) : raw;
 
 export async function putConnection(connId: string, who: Principal) {
   await doc.send(new PutCommand({ TableName: TABLE, Item: { pk: `CONN#${connId}`, sk: 'META', principalKind: who.kind, principalId: who.id, ttl: ttl() } }));

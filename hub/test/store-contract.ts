@@ -675,6 +675,7 @@ export function storeContract(name: string, open: () => Promise<Backend>, quirks
     assert.equal(await s.isAdmin(u), false);
     await b.seedAdmin(u);
     assert.equal(await s.isAdmin(u), true);
+    assert.ok((await s.listAdmins()).includes(u), 'listAdmins: the same index');
   });
   it('instance: created once, bound, connected once, plugin by `at`, deleted', async () => {
     const id = uid('i');

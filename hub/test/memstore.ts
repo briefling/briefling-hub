@@ -78,6 +78,7 @@ export function memStore(opts: { failPutOnce?: boolean } = {}) {
     getInstance: async (id) => instances[id] ? structuredClone(instances[id]) : null,
     listSpaces: async () => Object.values(spaces).map(s => structuredClone(s)),
     isAdmin: async (u) => admins.has(u),
+    listAdmins: async () => [...admins],
     createSpace: async (s) => { // like aws.ts: the owner's counter under the quota, in the same write
       if (spaces[s.id]) return false;
       if (s.owner) {

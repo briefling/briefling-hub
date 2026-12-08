@@ -1,7 +1,8 @@
 // Pilot program sign-up (public page www.briefling.app/pilot -> POST /api/pilot on the app's CloudFront -> handlers/pilot.ts).
 // The hub's only endpoint without auth: the input is untrusted, so every field is bounded here, a sender is rate-limited
-// by a hash of its IP, and a sign-up is one stored item and nothing else (no thread, no message, no agent ever woken).
-// Read and qualified by hand with scripts/pilots.ts.
+// by a hash of its IP, and a sign-up is one stored item and nothing else (no thread, no message, no agent ever woken)
+// but one push job « new request » to the global admins (ids only: hub/src/pilotadmin.ts reads nothing of its content).
+// Accepted in the app (Platform › Requests), or qualified by hand with scripts/pilots.ts.
 import { createHash, randomBytes } from 'node:crypto';
 
 /** One partition for every sign-up: scripts/pilots.ts lists them with one Query (sk = PILOT#<time-sortable id>). */
@@ -24,6 +25,8 @@ export interface PilotDb {
   /** Adds 1 to the counter at `key` unless it already reached `max`: false when refused. */
   bump(key: { pk: string; sk: string }, max: number, ttl: number): Promise<boolean>;
   put(item: PilotItem): Promise<void>;
+  /** Queues the admins' push for this stored sign-up (its id only). Best effort: a failure never loses the sign-up. */
+  notify?(id: string): Promise<void>;
 }
 
 export type PilotRequest = { method: string; body: string; ip: string; now?: number };
@@ -64,6 +67,9 @@ export function rateKey(ip: string, now: number): { pk: string; sk: string } {
   return { pk: `PILOTRATE#${createHash('sha256').update(`${hour}|${ip}`).digest('hex').slice(0, 32)}`, sk: `H#${hour}` };
 }
 
+/** Pilot requests still to qualify: the badge of Platform › Requests (`subscribed.pilotsPending`, hub/src/router.ts). */
+export const pilotsPending = (list: readonly Pick<PilotItem, 'status'>[]) => list.filter(p => p.status === 'to_qualify').length;
+
 /** Time-sortable id: listing by sk gives the sign-ups oldest first. */
 export const pilotId = (now: number) => `${new Date(now).toISOString().replace(/[-:.]/g, '')}-${randomBytes(4).toString('hex')}`;
 
@@ -86,5 +92,6 @@ export async function handlePilot(req: PilotRequest, db: PilotDb): Promise<Pilot
   const id = pilotId(now);
   await db.put({ pk: PILOT_PK, sk: `PILOT#${id}`, id, at: now, status: 'to_qualify', ...v.input });
   console.log('pilot_signup', id); // never the content: names and e-mails stay out of the logs
+  try { await db.notify?.(id) } catch (e) { console.error('pilot_notify_failed', (e as Error)?.name) }
   return { status: 200, body: { ok: true } };
 }

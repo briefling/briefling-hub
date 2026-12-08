@@ -2,6 +2,7 @@
 // Security: no innerHTML, all received content goes through textContent; access token in sessionStorage, refresh token in localStorage (client/src/tokens.ts)
 // (lost when the tab closes); strict CSP set by CloudFront.
 import { keepFrame, shownFrame, BROWSER_STALE_MS, BROWSER_STILL_MS } from '../../protocol/browser.ts';
+import { agentMail } from '../../protocol/mailin.ts';
 import type { BrowserFrame } from '../../protocol/browser.ts';
 import { ciWorst, ciTip, ciTone, ciRef, ciRunning, commitUrl, ciLineParts, ciLineTail, checkUrl } from './ci.ts';
 import { renderMarkdown } from './markdown.ts';
@@ -60,6 +61,7 @@ import { moduleOn, type Module } from '../../protocol/modules.ts';
 import { isModuleView, type ClientModule, type ConvPaneModule, type ModuleView, type UiKit } from './modules.ts';
 import { remindersModule } from './remindersview.ts';
 import { documentsModule } from './documentsview.ts';
+import { openBar } from './openbar.ts';
 import { nextStepsView } from './nextstepsview.ts';
 import { leadsModule } from './leadsview.ts';
 import { replyModule } from './replyview.ts';
@@ -79,7 +81,7 @@ import { personCardModule, type PersonCardModule } from './personcardview.ts';
 import { agentCardsModule, type AgentCardsModule } from './agentcardsview.ts';
 import { assignModule, type AssignModule } from './assign.ts';
 import { forceModule, type ForceModule } from './forceview.ts';
-import { concernsMe, nowFirst, tagHue, tagsOf } from './recents.ts';
+import { concernsMe, nowFirst, tagHue, tagsOf, type NowKind } from './recents.ts';
 import { closedModule, type ClosedModule } from './closedview.ts';
 import { BAR_VIEWS, barViewKey, barViewOf, type BarView } from './barview.ts';
 import { exchangesModule, type ExchangesModule } from './exchangesview.ts';
@@ -87,7 +89,7 @@ import { radarModule, type RadarModule } from './radarview.ts';
 import { afterBanner } from './after.ts';
 import { cardsModule, type Cards } from './cards.ts';
 import { appletsModule, type Applets } from './appletsview.ts';
-import { installSummaryFold } from './sumfold.ts';
+import { FOLDABLE, clickFolds, installSummaryFold, sumSeen } from './sumfold.ts';
 import { installRoute, phoneOs, pinHead } from './pinapp.ts';
 import { previewModule } from './previewview.ts';
 import { voiceModeModule } from './voicemodeview.ts';
@@ -115,8 +117,8 @@ import { costLabel, costTitle, usdLabel, splitRows, reasoningShare, type SplitRo
 import { capGauge, chipOf, durationLabel, flowStatus, spent } from './flowstate.ts';
 import type { CostBucket, FlowAgentState, FlowTaskRow, Usage } from '../../protocol/frames.ts';
 import { costSplit } from '../../protocol/frames.ts';
-import { encryptSecret, secretFormError, suggestName } from './secret.ts';
-import { SECRET_KINDS, SECRET_VALUE_MAX, type SecretKind } from '../../protocol/secret.ts';
+import { secretModule, type SecretModule } from './secretview.ts';
+import { secretOfferModule, type SecretOfferModule } from './secretoffer.ts';
 import { paneOf, backBy, cardActions, longPress } from './mobile.ts';
 import { loungeLayout, threadView } from './split.ts';
 import { applyCols, grips, type PaneLayout } from './panes.ts';
@@ -141,7 +143,7 @@ import { privateHead, privateSwitch } from './privateview.ts';
 // `previewUrl`: origin of the agent web previews (no trailing slash); absent = the feature is off (no button).
 // `local`: standalone server without OIDC (hub/src/server.ts): its admin token stands for the Cognito one (localauth.ts).
 // `oidc`: standalone server with an OIDC provider (hub/src/oidc.ts): sign-in at that issuer (client/src/oidc.ts), no Cognito.
-type Cfg = { clientId: string; idpUrl: string; wsUrl: string; previewUrl?: string; local?: { user: string }; oidc?: OidcCfg };
+type Cfg = { clientId: string; idpUrl: string; wsUrl: string; previewUrl?: string; mailDomain?: string; local?: { user: string }; oidc?: OidcCfg };
 
 const cfg: Cfg = await (await fetch('/config.json', { cache: 'no-store' })).json();
 const REDIRECT = `${location.origin}/`;
@@ -225,6 +227,7 @@ const S = {
   spaces: null as SpaceInfo[] | null, // the user's spaces, given by the hub (null before the answer)
   admin: false,                        // global admin role: create and configure spaces (the hub checks again on every frame)
   create: false,                       // not a global admin, but may create a space (validated account under its quota)
+  pilotsPending: 0,                    // global admin: pilot requests to qualify (badge of Platform › Requests)
   adm: null as AdminData | null,        // Settings data (client/src/settingsview.ts)
   // "Draft with the agent" panel of the settings (space id, typed repos and notes), and the draft card the admin
   // applied, waiting for the settings form of its space to be built (then put into the brief field, never saved).
@@ -590,7 +593,7 @@ function request(f: { type: string; [k: string]: unknown }, ms = 5000, raw = fal
 }
 /** Answer to a `request` (push.key, push.saved, or an error with its ref): consumed, never shown as an error banner. */
 function answered(f: HubFrame): boolean {
-  const ref = f.type === 'push.key' || f.type === 'push.saved' || f.type === 'secret.key' || f.type === 'ack' || f.type === 'preview.visitor' || f.type === 'exchange.list' || f.type === 'exchange.get' || f.type === 'exchange.body' || f.type === 'correspondent.list' || f.type === 'applet.list' || f.type === 'pinapp.state' || f.type === 'upload.ready' || f.type === 'applet.runs' || f.type === 'applet.result' || f.type === 'reminder.list' || f.type === 'reminder.saved' || f.type === 'routine.list' || f.type === 'lead.list' || f.type === 'agentcard.list' || f.type === 'gitlab.state' || f.type === 'ghproject.state' || f.type === 'firststeps.state' || f.type === 'export.list' || f.type === 'export.link' || f.type === 'radarcfg' || f.type === 'doc.text' || f.type === 'spacegroups' || f.type === 'pilots' || f.type === 'platform' || f.type === 'platform.agents' || f.type === 'platform.space' || f.type === 'myagents' || f.type === 'myagents.asks' || f.type === 'notif.list' || f.type === 'closed.stats' || f.type === 'force.started' ? f.client_id : f.type === 'error' ? f.ref : undefined;
+  const ref = f.type === 'push.key' || f.type === 'push.saved' || f.type === 'secret.key' || f.type === 'secretoffer.sealed' || f.type === 'ack' || f.type === 'preview.visitor' || f.type === 'exchange.list' || f.type === 'exchange.get' || f.type === 'exchange.body' || f.type === 'correspondent.list' || f.type === 'applet.list' || f.type === 'pinapp.state' || f.type === 'upload.ready' || f.type === 'applet.runs' || f.type === 'applet.result' || f.type === 'reminder.list' || f.type === 'reminder.saved' || f.type === 'routine.list' || f.type === 'lead.list' || f.type === 'agentcard.list' || f.type === 'gitlab.state' || f.type === 'ghproject.state' || f.type === 'firststeps.state' || f.type === 'export.list' || f.type === 'export.link' || f.type === 'radarcfg' || f.type === 'doc.text' || f.type === 'spacegroups' || f.type === 'pilots' || f.type === 'platform' || f.type === 'platform.agents' || f.type === 'platform.space' || f.type === 'myagents' || f.type === 'myagents.asks' || f.type === 'notif.list' || f.type === 'closed.stats' || f.type === 'force.started' ? f.client_id : f.type === 'error' ? f.ref : undefined;
   const done = ref ? pending.get(ref) : undefined;
   if (!done) return false;
   done(f);
@@ -717,6 +720,8 @@ function routeNotif(d: { type?: string; space?: unknown; thread?: unknown; msg?:
   if (d?.type === 'open' && d.view === 'memory' && typeof d.space === 'string') { applyRoute(routeOf({ kind: 'memory', id: d.space }, null)); return true; }
   if (d?.type === 'open' && d.view === 'radar' && typeof d.space === 'string') { applyRoute(routeOf({ kind: 'radar', id: d.space }, null)); return true; }
   // Invitation to a space (hub/src/push.ts invitePushPayload): a new subscribe joins it (hub/src/members.ts), then it opens.
+  // New pilot request (hub/src/pilotadmin.ts, global admins): Platform › Requests; the hub refuses anyone else.
+  if (d?.type === 'open' && d.view === 'pilots') { applyRoute(routeOf({ kind: 'platform' }, null)); return true; }
   if (d?.type === 'open' && d.view === 'join' && typeof d.space === 'string') { if (S.conn === 'on') send({ type: 'subscribe' }); applyRoute(routeOf({ kind: 'space', id: d.space }, null)); return true; }
   if (d?.type === 'open' && isModuleView(d.view) && typeof d.space === 'string') { applyRoute(routeOf({ kind: d.view, id: d.space }, null)); return true; }
   if (d?.type !== 'open' || typeof d.thread !== 'string' || !d.thread || typeof d.space !== 'string') return false;
@@ -907,8 +912,25 @@ function presenceTick() {
 }
 const presenceInput = () => { lastInput = Date.now(); if (presSent === 'away') presenceTick(); };
 for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, presenceInput, { passive: true, capture: true });
-// Scrolling up or a plain click in a thread's messages folds its Summary (client/src/sumfold.ts); the chevron reopens it.
-installSummaryFold(() => { const sc = document.querySelector('.conv details.sumcard') as HTMLDetailsElement | null; if (sc) sc.open = false; });
+// The Summary's detail and the open bar's fold on a scroll gesture in the messages or a click out of them
+// (client/src/sumfold.ts); their line reopens them.
+const foldSummary = (path?: readonly Element[]) => {
+  for (const [sel, keeps] of FOLDABLE) {
+    const d = document.querySelector(`.conv details${sel}`) as HTMLDetailsElement | null;
+    if (d?.open && (!path || clickFolds(path, '', keeps))) d.open = false;
+  }
+};
+installSummaryFold(foldSummary);
+// « New » on the Summary's line until its detail is opened (sumSeen). The thread and the summary's date ride on the
+// element (morphdom copies attributes, not the handler of the first render, which would keep an old date).
+const SUM_SEEN = sumSeen((() => { try { return localStorage; } catch { return null; } })());
+document.addEventListener('toggle', (e: Event) => {
+  const d = e.target as HTMLDetailsElement;
+  if (!d.classList?.contains('sumcard') || !d.open || !d.dataset.th) return;
+  const fresh = d.classList.contains('new');
+  SUM_SEEN.seen(d.dataset.th, Number(d.dataset.at));
+  if (fresh) render();
+}, true);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { presenceInput(); reconnectNow(); } });
 // Each minute: the state above, and the relative times of the Lounge's « Who is here » (idle · 25 min, seen 3 h ago).
 window.setInterval(() => { presenceTick(); if (S.view.kind === 'lounge') render(); }, 60_000);
@@ -994,7 +1016,7 @@ function onFrame(f: HubFrame) {
     if (f.me) S.me = f.me;
     presSent = 'active'; presenceTick(); // a new subscription starts active hub-side: re-send away if we are
     watchSent = null; // a new subscription has no watched conversation hub-side: syncWatch sends it again at the render
-    S.mySpaces = new Set(f.spaces); S.spaces = f.list ?? f.spaces.map(id => ({ id, name: id })); S.admin = !!f.admin; S.create = !S.admin && f.create === true; S.mutes = mutesOf(f.list ?? []); if (S.admin) SU?.start();
+    S.mySpaces = new Set(f.spaces); S.spaces = f.list ?? f.spaces.map(id => ({ id, name: id })); S.admin = !!f.admin; S.pilotsPending = S.admin ? f.pilotsPending ?? 0 : 0; S.create = !S.admin && f.create === true; S.mutes = mutesOf(f.list ?? []); if (S.admin) SU?.start();
     void sg().load(); // my groups of spaces (client/src/mygroupsview.ts): another device may have changed them
     void nh().refresh(); // the bell's dot: what rang while away
     mem().pendingFrom(f.list ?? []);
@@ -1139,7 +1161,7 @@ function mods(): ClientModule[] {
       n.onclick = () => { window.focus(); n.close(); S.view = { kind: 'settings', id: x.space, tab: 'export' }; S.sel = null; render(); };
     } catch { /* browser requiring a service worker: the list in Settings › Export still shows it */ }
   } });
-  PFM = platformModule(kit, { pilots: pilotsModule(kit), go: (tab, item) => { S.view = { kind: 'platform', ...(tab !== 'requests' ? { tab, ...(item ? { item } : {}) } : {}) }; render(); } });
+  PFM = platformModule(kit, { pilots: pilotsModule(kit, n => { S.pilotsPending = n }), pending: () => S.pilotsPending, go: (tab, item) => { S.view = { kind: 'platform', ...(tab !== 'requests' ? { tab, ...(item ? { item } : {}) } : {}) }; render(); } });
   ST = settingsModule(kit, S, { spaceAdmin, open, exporter: XP, agentAsks: { el: sp => ma().asksEl(sp) }, mem, wf, aboutAskEl: CD.aboutAskEl, avatarField, pickAvatar, presDot, whenShort, openMember: p => lg().openMember(p), myName: () => personName(S.me), myLogin, agentCard: (sp, agent) => ac().settingsEl(sp, agent),
     ...(machine ? { machine: (sp: string) => machine.el(sp) } : {}), oidc: !!oidc, gitlab: gitlabModule(kit, () => S.admin),
     // Attached: the poller's first read already came (github.updated); the Settings' « board » flag and the repos follow
@@ -1150,10 +1172,10 @@ function mods(): ClientModule[] {
   const markOf = (f: PublicThread) => rowMark(f, shown(f));
   RC = recentsModule(kit, { threads: () => S.threads.values(), unread, mark: markOf, sel: () => S.sel, narrow,
     active: f => { const m = markOf(f); return m === 'run' || m === 'you' || m === 'wait'; },
-    forMe: f => concernsMe(f, { id: S.me, turn: mine }),
+    forMe: f => concernsMe(f, { id: S.me, turn: mine }), myTurn: mine,
     label: f => CD!.rowLabel(f, markOf(f)), say: f => archivedTip(f) ?? chip(f)?.textContent ?? label(shown(f)),
     go: goRecent, newTopic: sp => { S.drawer = false; S.view = { kind: 'lounge', id: sp }; open('new'); },
-    more: sp => hasMore(S.paging, sp), loadMore });
+    more: sp => hasMore(S.paging, sp), loadMore, focusBody });
   LD = leadsModule(kit, { goThread });
   return MODS = [remindersModule(kit), LD, MEM];
 }
@@ -1182,7 +1204,10 @@ let PC: PersonCardModule | null = null;
 const pcard = (): PersonCardModule => PC ??= personCardModule(kitOf(), { threads: () => S.threads.values(), narrow, go: goRecent, face,
   finished: f => finishedMark(rowMark(f, shown(f))), running: f => shown(f) === 'run',
   role: (p, sp) => personRole(p.id, p.kind === 'agent' ? sp : undefined), avatarClass: p => avatarClass(p),
-  opened: () => { S.presOpen = ''; S.menu = null; }, idCard: (agent, space) => ac().personEl(space, agent) });
+  opened: () => { S.presOpen = ''; S.menu = null; }, idCard: (agent, space) => ac().personEl(space, agent),
+  // Only to whoever the hub would take a mail from (hub/src/mailin.ts: may wake agents in the Lounge); `wakeAgent` says
+  // so for a contributor (missing when the space has no Lounge agent: the address stays hidden then).
+  mail: (agent, space) => S.trusted.has(space) || S.wakeAgent.has(space) ? agentMail(agent, space, cfg.mailDomain) : null });
 /** Identity cards of the agents (client/src/agentcardsview.ts): person card and Settings › Agents. */
 let AC: AgentCardsModule | null = null;
 const ac = (): AgentCardsModule => AC ??= agentCardsModule(kitOf(), cap);
@@ -1358,6 +1383,7 @@ const ICONS: Record<string, string[]> = {
   stop: ['M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z'],
   play: ['M6 4.8a1.5 1.5 0 0 1 2.26-1.3l10.5 6.2a1.5 1.5 0 0 1 0 2.6l-10.5 6.2A1.5 1.5 0 0 1 6 17.2z'],
   pause: ['M14 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M7 4h3a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z'],
+  popout: ['M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6', 'm21 3-9 9', 'M15 3h6v6'], // lucide square-arrow-out-up-right 0.460.0 (ISC)
   download: ['M12 15V3', 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5'],
   audio: ['M2 10v3', 'M6 6v11', 'M10 3v18', 'M14 8v7', 'M18 5v13', 'M22 10v3'],
   file: ['M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z', 'M14 2v5a1 1 0 0 0 1 1h5'],
@@ -1391,6 +1417,8 @@ const ICONS: Record<string, string[]> = {
   summary: ['M15 12h-5', 'M15 8h-5', 'M19 17V5a2 2 0 0 0-2-2H4', 'M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3'], // scroll-text
   textSelect: ['M5 3a2 2 0 0 0-2 2', 'M19 3a2 2 0 0 1 2 2', 'M21 19a2 2 0 0 1-2 2', 'M5 21a2 2 0 0 1-2-2', 'M9 3h1', 'M9 21h1', 'M14 3h1', 'M14 21h1', 'M3 9v1', 'M21 9v1', 'M3 14v1', 'M21 14v1', 'M7 8h10', 'M7 12h10', 'M7 16h6'], // Lucide text-select: « Select text » row
   link: ['M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'], // copy a thread/message link
+  eye: ['M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+  eyeOff: ['M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49', 'M14.084 14.158a3 3 0 0 1-4.242-4.242', 'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143', 'm2 2 20 20'],
   key: ['M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z', 'M16.5 7.5h.01'], // key-round: share a secret
   pencil: ['M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z', 'm15 5 4 4'], // edit profile
   messageSquarePlus: ['M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z', 'M12 8v6', 'M9 11h6'],
@@ -1635,7 +1663,7 @@ const mine = (f: PublicThread) => myTurn(f, S.me, S.people.get(f.space), muted(f
 /** Counted in the Your turn totals: `isMyTurn` (protocol/notify.ts), members = the space's humans still there. */
 const counted = (f: PublicThread) => isMyTurn(f, S.me, S.people.get(f.space)?.filter(p => p.kind === 'human' && !p.gone).map(p => p.id), muted(f.space));
 /** State shown: a queued or parked thread is "Waiting" (unless it is Your turn, filed away or in progress); someone
- *  else's Your turn is filed under Waiting too, its chip naming them (« Jérôme's turn »). */
+ *  else's Your turn is filed under Waiting too, its chip naming them (« Lucie's turn »). */
 // A queued thread stays Waiting while its agent answers there (talk turn, hub/src/queuetalk.ts): it keeps its place.
 const shown = (f: PublicThread): ThreadState => ((queuePos(f) || parked(f)) && f.state === 'calm') || (queuePos(f) && f.state === 'run') || theirTurn(f) ? 'wait' : workCol(f) || bgWork(f) ? 'run' : f.state;
 /** Quiet, but its issue sits in a work column of the flow (In progress, In review): shown In progress, chip = the column. */
@@ -1658,7 +1686,7 @@ const placeChip = (f: PublicThread) => {
   const p = placeIn(f);
   return p ? h('span', { class: 'chip c-qpos' }, p.on === 'agent' ? t('queue_pos', { pos: ordinal(p.pos), agent: cap(p.name) }) : t('res_queue_pos', { pos: ordinal(p.pos), resource: p.name })) : null;
 };
-/** « Jérôme's turn » (« +1 » when several are concerned, every name in the tooltip). */
+/** « Lucie's turn » (« +1 » when several are concerned, every name in the tooltip). */
 const turnChip = (ids: string[], space: string) => {
   const l = turnLabel(ids, S.people.get(space));
   return h('span', { class: 'chip c-wait c-their tip tip-below', 'data-tip': t('turn_of_tip', { names: l.all.join(', ') }) },
@@ -1670,6 +1698,14 @@ const chip = (f: PublicThread) => { if (agentDone(shown(f), f)) return doneChip(
   if (run && !on.length && off.length) return h('span', { class: 'chip c-off', 'data-name': off.join(', ') }, icon('wifiOff', 12) as unknown as Node, h('span', { class: 'cw-full' }, t('chip_off', { agent: off.join(', ') })));
   // data-name: a phone thread header shows only the names (CSS ::after, so textContent stays the full text), the full text kept for screen readers.
   return h('span', { class: `chip c-${shown(f)}${q ? ' tip tip-below' : ''}`, 'data-tip': q, 'data-name': run ? names : undefined }, run && h('span', { class: 'pulse' }), run ? h('span', { class: 'cw-full' }, t('chip_working', { agent: names })) : rowStateLabel(f, shown(f))); };
+/** An agent works in this conversation right now: the same state as the pulsing « working » chip above (a turn of
+ *  this conversation running, not someone's turn nor a queue, at least one of its agents still connected). It puts
+ *  `live` on the `.conv`, which animates the header's band (style.css), from the state the client already has. */
+const agentWorking = (f: PublicThread) => {
+  if (f.state !== 'run' || shown(f) !== 'run') return false;
+  const all = workingAgents(f);
+  return !all.length || offAgents(all, S.presence.get(f.space)).length < all.length;
+};
 /** Quiet thread whose agent still runs work in the background: « In progress (background) », the goals in the tooltip. */
 const bgChip = (f: PublicThread) => h('span', { class: 'chip c-run tip tip-below', 'data-tip': t('bg_tip', { list: bgTip(f) }) }, t('chip_bg'));
 /** Background work on a thread shown in another state (Your turn, in a turn…): « background · 2 » next to the chip. */
@@ -1808,7 +1844,7 @@ function browserEls(f: PublicThread) {
     // its `at`, so morphdom inserts a new <img> and its animation plays).
     return [h('button', { class: `w-browser${big ? ' big' : ''}${still ? ' still' : ''}`, type: 'button', 'data-k': `browser:${fr.agent}`, title: label, 'aria-label': label, 'aria-expanded': String(big),
       onclick: () => { if (!S.feedOpen.delete(`browser:${k}`)) S.feedOpen.add(`browser:${k}`); render(); } },
-      h('span', { class: 'wb-glow fast', 'aria-hidden': 'true' }), h('span', { class: 'wb-glow slow', 'aria-hidden': 'true' }),
+      h('span', { class: 'wb-ring', 'aria-hidden': 'true' }, h('span', { class: 'wb-glow fast' }), h('span', { class: 'wb-glow slow' })),
       h('span', { class: 'wb-frame' },
         b.prev ? h('img', { class: 'wb-prev', 'data-k': 'prev', src: `data:image/jpeg;base64,${b.prev}`, alt: '', ...size }) : null,
         h('img', { class: 'wb-cur', 'data-k': `at:${fr.at}`, src: `data:image/jpeg;base64,${fr.jpeg}`, alt: '', ...size })),
@@ -1911,7 +1947,7 @@ function side() {
   find.classList.add('find');
   find.append(h('kbd', {}, IS_MAC ? '⌘K' : 'Ctrl K'));
   // Platform (global admins only): pilot requests, accounts and every space, without their content.
-  const platform = S.admin ? nav('shield', t('platform'), S.view.kind === 'platform', () => { S.view = { kind: 'platform' }; S.sel = null; render(); }) : null;
+  const platform = S.admin ? nav('shield', t('platform'), S.view.kind === 'platform', () => { S.view = { kind: 'platform' }; S.sel = null; render(); }, S.pilotsPending) : null;
   platform?.setAttribute('data-k', 'nav-platform');
   return h('aside', { class: 'side' },
     h('div', { class: 'brand' }, h('img', { class: 'brand-ic', src: '/favicon.svg', alt: '', width: '22', height: '22' }), 'brief', h('span', {}, 'ling'), nh().button()),
@@ -1972,57 +2008,13 @@ function side() {
       h('div', { class: 'conn' }, h('span', { class: `dot ${S.conn === 'on' ? 'ok' : S.conn === 'retry' ? 'ko' : ''}` }), S.conn === 'on' ? t('conn_on') : S.conn === 'retry' ? t('conn_retry') : t('conn_off')),
       nw().foot()));
 }
-// « Secret » dialog (client/src/secret.ts): the value is encrypted here for the agent's key, never posted as text.
-let secretDlg: { thread: string; space: string; agent: string; name: string; kind: SecretKind; value: string; busy: boolean; err: string } | null = null;
-function openSecret(f: PublicThread) {
-  secretDlg = { thread: f.id, space: f.space, agent: f.owner, name: '', kind: 'password', value: '', busy: false, err: '' }; render();
-  setTimeout(() => (document.getElementById('sec-name') as HTMLInputElement | null)?.focus());
-}
-function closeSecret() { secretDlg = null; render(); } // the value goes with the state, nothing else holds it
-async function sendSecret() {
-  const d = secretDlg;
-  if (!d || d.busy) return;
-  const name = secretFormError(d.name, d.value) === 'name' ? suggestName(d.name) : d.name;
-  const bad = secretFormError(name, d.value);
-  if (bad) { d.err = t(bad === 'name' ? 'err_secret_name' : bad === 'empty' ? 'err_secret_empty' : 'err_secret_long'); render(); return; }
-  d.name = name; d.busy = true; d.err = ''; render();
-  const agent = cap(d.agent);
-  const fail = (code?: string) => { if (secretDlg !== d) return; d.busy = false;
-    d.err = t(code === 'not_connected' ? 'err_secret_offline' : code === 'stale_key' ? 'err_secret_stale' : code === 'forbidden' ? 'err_secret_forbidden' : 'err_secret_failed', { agent }); render(); };
-  const k = await request({ type: 'secret.key', thread: d.thread, agent: d.agent }, 8000, true);
-  if (k?.type !== 'secret.key') return fail(k?.type === 'error' ? k.code : undefined);
-  let box;
-  try { box = await encryptSecret(k.key, { space: d.space, thread: d.thread, agent: d.agent, name, kind: d.kind }, d.value); }
-  catch { return fail(); }
-  if (secretDlg !== d) return; // closed meanwhile: nothing sent
-  const r = await request({ type: 'secret.send', thread: d.thread, agent: d.agent, key: k.key, name, kind: d.kind, ...box }, 8000, true);
-  if (r?.type !== 'ack') return fail(r?.type === 'error' ? r.code : undefined);
-  if (secretDlg === d) closeSecret();
-}
-function secretDialog() {
-  const d = secretDlg!, agent = cap(d.agent);
-  const keys = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); closeSecret(); }
-    else if (e.key === 'Enter' && !e.isComposing && (e.target as HTMLElement).tagName !== 'TEXTAREA') { e.preventDefault(); void sendSecret(); } };
-  const set = (fn: (v: string) => void) => (e: Event) => { fn((e.target as HTMLInputElement).value); d.err = ''; };
-  const field = (id: string, label: string, el: HTMLElement) => h('div', { class: 'sp-field' }, h('label', { class: 'label', for: id }, label), el);
-  // Value: never echoed back from the state into the DOM on re-render (the field keeps it), no autofill, no spellcheck.
-  const common = { id: 'sec-value', autocomplete: 'off', spellcheck: 'false', 'data-1p-ignore': 'true', 'data-lpignore': 'true', maxlength: SECRET_VALUE_MAX, onkeydown: keys, oninput: set(v => { d.value = v; }) };
-  const value = d.kind === 'private_key' ? h('textarea', { ...common, rows: 6, class: 'sec-val' }) : h('input', { ...common, type: 'password' });
-  (value as HTMLInputElement).value = d.value;
-  return h('div', { class: 'pal-wrap', 'data-k': 'secret' },
-    h('div', { class: 'scrim', onclick: closeSecret }),
-    h('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sec-t', onkeydown: keys },
-      h('h2', { id: 'sec-t' }, t('secret_dlg', { agent })),
-      field('sec-name', t('secret_name'), h('input', { id: 'sec-name', value: d.name, maxlength: 64, placeholder: 'DB_PASSWORD', autocomplete: 'off', spellcheck: 'false', oninput: set(v => { d.name = v; }) })),
-      field('sec-kind', t('secret_kind'), h('select', { id: 'sec-kind', onchange: (e: Event) => { d.kind = (e.target as HTMLSelectElement).value as SecretKind; render(); } },
-        ...SECRET_KINDS.map(k => h('option', { value: k, selected: k === d.kind }, t(`secret_kind_${k}` as Key))))),
-      field('sec-value', t('secret_value'), value),
-      h('div', { class: 'sp-hint' }, t(d.kind === 'totp' ? 'secret_hint_totp' : 'secret_hint', { agent })),
-      d.err ? h('div', { class: 'err dlg-err', role: 'alert' }, d.err) : null,
-      h('div', { class: 'dlg-btns' },
-        h('button', { class: 'btn ghost', onclick: closeSecret }, t('cancel')),
-        h('button', { class: 'btn pri', disabled: d.busy, onclick: () => void sendSecret() }, d.busy ? t('secret_sending') : t('secret_send')))));
-}
+// « Share a secret » dialog (client/src/secretview.ts): the agent picked, the value encrypted there, never posted as text.
+let SEC: SecretModule | null = null;
+const sec = () => SEC ??= secretModule(kitOf(), { cap, msgs: th => S.msgs.get(th)?.values() ?? [], presence: sp => S.presence.get(sp) });
+const openSecret = (f: PublicThread) => sec().open(f);
+// A secret an agent offers to a human (client/src/secretoffer.ts): its line, Reveal for that human, the one-time dialog.
+let SO: SecretOfferModule | null = null;
+const so = () => SO ??= secretOfferModule(kitOf(), { cap, fullDate, hhmm, size: fmtSize });
 /** Line « Blair shared DB_PASSWORD with Milan · received » (never the value). */
 function secretLineEl(m: Message) {
   const s = m.secret!, by = s.by === S.me ? (personName(s.by) ?? t('you')) : personName(s.by) ?? t('member_id', { id: s.by.slice(0, 6) });
@@ -2031,7 +2023,7 @@ function secretLineEl(m: Message) {
       h('span', { class: `sec-st ${s.status}` }, t(`secret_${s.status}` as Key))));
 }
 // ---------------------------------------------------------------- agent web preview, voice channel, visitor link (client/src/previewview.ts)
-const { openPreview, closePreview, onPreviewFrame, voiceDock, pvBar, askVoice, voiceAcked, voiceOnLine, voiceOnMessage, voiceOnThread, voiceDraftEls, previewLineEl, open: pvOpen } = previewModule(kitOf(), S, { rand, cap, iconBtn, fullDate, cardBand, kindIc, noteMentions: (space, text) => noteMentions(space, text), toBottom, notePosted,
+const { openPreview, closePreview, onPreviewFrame, voiceDock, pvBar, askVoice, voiceAcked, voiceOnLine, voiceOnMessage, voiceOnThread, voiceDraftEls, previewLineEl, previewItems, open: pvOpen } = previewModule(kitOf(), S, { rand, cap, iconBtn, fullDate, cardBand, kindIc, noteMentions: (space, text) => noteMentions(space, text), toBottom, notePosted,
   avatarClass, face, previewUrl: cfg.previewUrl, voiceAgentOf: (th: PublicThread) => voiceAgentOf(th) });
 /** Photo chosen: shrunk here (client/src/avatar.ts), or a visible message (type, unreadable, too big). */
 async function pickAvatar(file: File, ok: (src: string) => void, ko: (err: string) => void) {
@@ -2160,7 +2152,7 @@ function messageEl(m: Message, all: Message[], th: PublicThread, cont?: boolean,
   if (modCard && m.reminder) return modCard.el(m, th);
   if (m.type === 'github') return ghCardEl(m, th);
   if (m.welcome) return welcomeLineEl(kitOf(), m, th, { card: (sp, a) => ac().cardText(sp, a), cap }); // client/src/welcomeview.ts
-  if (m.secret) return secretLineEl(m);
+  if (m.secret) return m.secret.to ? so().line(m) : secretLineEl(m);
   if (m.preview) return previewLineEl(m, th);
   if (m.plugin) return pluginNoticeEl([m]);
   if (m.notice) return noticeEl(m);
@@ -2716,11 +2708,11 @@ function topicView(f: PublicThread) {
   const call = (text: string) => { notePosted(f); if (send({ type: 'post', client_id: rand().slice(0, 20), space: f.space, thread: f.id, text })) { noteMentions(f.space, text); toBottom(); } };
   const first = all.find(m => m.author.kind === 'human');
   const msgs = msgsEl(f, all);
-  return h('section', { class: 'conv topic' },
-    h('div', { class: 'state' }, h('div', { class: 'crumb' }, backBtn(), kindPill('topic'), topicCrumb(f, first), fromEl(f), f.state === 'run' ? chip(f) : null, costEl(f, 'crumb'), paneClose()),
+  return h('section', { class: `conv topic${agentWorking(f) ? ' live' : ''}` },
+    h('div', { class: 'state' }, bandEl(), h('div', { class: 'crumb' }, backBtn(), kindPill('topic'), topicCrumb(f, first), fromEl(f), f.state === 'run' ? chip(f) : null, costEl(f, 'crumb'), paneClose()),
       h('div', { class: 'row' }, h('h1', {}, ...(f.heading ? [f.heading.text] : richText(f.title, f.space))), h('div', { class: 'acts' }, privateHead(kitOf(), f), renameBtn(f), pinBtn(f), archiveBtn(f), linkBtn(`t:${f.id}`, copyUrl(f.id), 'link_thread'))),
       spawnedFold(f)),
-    convHeads(archivedBanner(f)), msgs, helloEl(kitOf(), f, all, () => cur(ta)), callAgentsEl(kitOf(), f, all, S.trusted.has(f.space) || S.wakeAgent.has(f.space), call), composer); // the archived banner comes and goes: same box as a thread's (conv); « Say hello »: client/src/welcomeview.ts
+    convHeads(archivedBanner(f), openBarEl(f)), msgs, helloEl(kitOf(), f, all, () => cur(ta)), callAgentsEl(kitOf(), f, all, S.trusted.has(f.space) || S.wakeAgent.has(f.space), call), composer); // the archived banner comes and goes: same box as a thread's (conv); « Say hello »: client/src/welcomeview.ts
 }
 /** General: a topic view without pin, archive, rename nor spawned threads; the composer posts with `general: true`. */
 function generalView(space: string) {
@@ -2734,8 +2726,8 @@ function generalView(space: string) {
   const composer = editableComposer(f, ta, sug, att, go);
   // Not created yet: nothing to load, an empty room with its composer (the first post creates it).
   const msgs = real ? msgsEl(f, all) : h('div', { class: 'msgs' }, h('div', { class: 'sc-in' }, h('div', { class: 'blank', 'data-k': 'blank' }, t('general_empty'))));
-  return h('section', { class: 'conv topic general' },
-    h('div', { class: 'state' }, h('div', { class: 'crumb' }, backBtn(), withIcon('messagesSquare', t('lounge_title', { space: spaceName(space) }), 13), paneClose()),
+  return h('section', { class: `conv topic general${real && agentWorking(real) ? ' live' : ''}` },
+    h('div', { class: 'state' }, bandEl(), h('div', { class: 'crumb' }, backBtn(), withIcon('messagesSquare', t('lounge_title', { space: spaceName(space) }), 13), paneClose()),
       h('div', { class: 'row' }, h('h1', {}, withIcon('messagesSquare', t('general'), 20)), h('div', { class: 'acts' }, real ? linkBtn(`t:${f.id}`, copyUrl(f.id), 'link_thread') : null))),
     msgs, composer);
 }
@@ -2771,6 +2763,8 @@ function subtopicEl(m: Message, th: PublicThread) {
 /** « {space} Bar · started by X »: only the space name shrinks (« … ») on a narrow screen, so the cost stays on the line.
  *  A topic born from a Bar message makes « {space} Bar » the link back to that message in the feed. */
 /** « Topic » / « Thread » pill at the start of a conversation header's crumb, coloured like its band (style.css .kind-pill). */
+/** The coloured band along the top of a topic's or a thread's header (style.css .band: it clips the light running in it). */
+const bandEl = () => h('i', { class: 'band', 'aria-hidden': 'true' });
 const kindPill = (k: 'topic' | 'thread') => h('span', { class: `kind-pill k-${k}` }, withIcon(k === 'topic' ? 'coffee' : 'thread', t(k === 'topic' ? 'rct_kind_topic' : 'rct_kind_thread'), 12));
 function topicCrumb(f: PublicThread, first: Message | undefined) {
   const name = h('span', { class: 'cr-name' }, t('lounge_title', { space: spaceName(f.space) }));
@@ -3168,24 +3162,49 @@ function onSpaceUpdated(d: SpaceInfo & { member: boolean; humans?: Person[]; age
 }
 
 // "Summary": living summary written by the agent (protocol field `status`). Text rendering only (textContent).
-// A card of the conversation-card family; its colour follows the thread (`summaryTone`): green done, orange Your turn,
-// blue otherwise; the thread's state chip on the right of the band says which. Opens unfolded; the chevron folds it
-// (patch.ts keeps it across renders, never stored), and so do scrolling up or a plain click in the messages (sumfold.ts) and starting to
-// write on a phone. No data-k: a
-// new keyed <details> is first placed as an empty closed placeholder, whose fold patch.ts would then copy.
+// A thin line glued under the thread's header and its banners (Dec 2026, it was a ~50 px card repeating the state chip): icon, status
+// cut to one line, « New » until opened, « Waiting on X », chevron; its background tint follows the thread
+// (`summaryTone`): green done, orange Your turn, blue otherwise. A click opens the detail over the messages (style.css,
+// absolute: nothing moves) and a click elsewhere, a scroll gesture or writing folds it (sumfold.ts). Opens folded;
+// patch.ts keeps the fold across renders (never stored). No data-k: a new keyed <details> is first placed as an empty
+// closed placeholder, whose fold patch.ts would then copy.
 function summaryEl(f: PublicThread) {
   const s = S.summaries.get(f.id);
   if (!s) return null;
   const sect = (cls: string, ic: string, title: string, rows: Node[]) => h('div', { class: `sc-sec ${cls}` },
     h('span', { class: 'sc-ic', 'aria-hidden': 'true' }, icon(ic, 13) as unknown as Node), h('div', { class: 'sc-rows' }, h('div', { class: 'sc-h' }, title), ...rows));
-  return h('details', { class: `sumcard t-${summaryTone(f, S.me, S.people.get(f.space))}`, open: true },
-    h('summary', { class: 'k-band' }, kindIc('summary'), h('b', {}, t('summary')), h('span', { class: 'sc-at' }, `· ${ago(s.at)}`),
-      h('span', { class: 'sc-chip' }, chip(f)), icon('chevronDown', 16) as unknown as Node),
+  const wait = () => summaryWaits(f, s.waiting_on) ? h('span', { class: 'sc-wait' }, icon('later', 12) as unknown as Node, h('span', {}, t('waiting_on', { who: s.waiting_on }))) : null;
+  const fresh = SUM_SEEN.isNew(f.id, s.at);
+  return h('details', { class: `sumcard t-${summaryTone(f, S.me, S.people.get(f.space))}${fresh ? ' new' : ''}`, 'data-th': f.id, 'data-at': String(s.at) },
+    h('summary', { class: 'sc-line', title: t('summary') },
+      h('span', { class: 'sc-lic', 'aria-hidden': 'true' }, icon('summary', 13) as unknown as Node), h('span', { class: 'sc-l' }, s.status),
+      fresh ? h('span', { class: 'sc-new' }, t('sum_new')) : null, wait(), icon('chevronDown', 14) as unknown as Node),
     h('div', { class: 'sc-body' },
-      h('p', { class: 'sc-st' }, s.status),
+      h('p', { class: 'sc-st' }, s.status, h('span', { class: 'sc-at' }, ` · ${ago(s.at)}`)),
       s.decisions.length ? sect('sc-dec', 'check', t('decided'), s.decisions.map(d => h('div', {}, d))) : null,
       s.next_steps.length ? sect('sc-next', 'arrowRight', t('next'), s.next_steps.map((e, i) => ns().row(f, i, e))) : null,
-      summaryWaits(f, s.waiting_on) ? h('div', { class: 'sc-wait' }, icon('later', 13) as unknown as Node, h('span', {}, t('waiting_on', { who: s.waiting_on }))) : null));
+      wait()));
+}
+/** Focus mode of Now › Active (recentsview.ts focusEl, Dec 2026): the decision's Summary, then what it waits for
+ *  with its own buttons, the very renderers of the thread (same guards): the open question or card, the « Done » of a
+ *  waiting outcome, « Seen » for a reply to read. Its history is asked like an opening; Open stays for the rest (a
+ *  question answered in the composer). Once handled the thread leaves the queue and the next decision shows. */
+function focusBody(f: PublicThread, kind: NowKind): (Node | null)[] {
+  loadHistory(f.id);
+  const all = convOrder(S.msgs.get(f.id)?.values() ?? [], turnOn(f));
+  const ask = f.pendingAsk ? all.find(m => m.id === f.pendingAsk || m.ask?.id === f.pendingAsk) : undefined;
+  // An open card the hub does not name to the client (facts.pendingCard): the last card of the conversation, whose own
+  // renderer shows its buttons only while it is open.
+  const card = !ask && kind === 'card' ? all.findLast(m => m.type === 'propose' || m.type === 'plan' || m.type === 'issue' || m.type === 'action' || m.type === 'elevation') : undefined;
+  const seenBtn = kind === 'read' && f.unseen ? h('button', { type: 'button', class: 'btn pri', 'data-k': 'now-focus-seen',
+    onclick: () => { if (f.unseen && seenSent.get(f.id) !== f.unseen) { seenSent.set(f.id, f.unseen); send({ type: 'thread.seen', thread: f.id, at: f.unseen }); } } }, t('now_focus_seen')) : null;
+  // The Summary as plain lines (the folding card was one block too many here): its status, then the next steps.
+  const s = S.summaries.get(f.id);
+  const sum = s ? h('div', { class: 'now-f-sum', 'data-k': 'now-focus-sum' }, h('p', { class: 'now-f-st' }, s.status),
+    s.next_steps.length ? h('ul', { class: 'now-f-next' }, ...s.next_steps.map(e => h('li', {}, e.what, h('span', { class: 'now-f-who' }, ` · ${e.who}`)))) : null) : null;
+  return [sum, ask || card ? messageEl((ask ?? card)!, all, f) : null, kind === 'action' ? awaitBanner(f) : null,
+    seenBtn ? h('div', { class: 'now-f-act' }, seenBtn) : null,
+    S.loaded.has(f.id) ? null : h('div', { class: 'blank', 'data-k': 'now-focus-loading' }, t('ex_loading'))];
 }
 function conv() {
   const f = S.sel && S.sel !== 'new' ? S.threads.get(S.sel) : null;
@@ -3199,8 +3218,8 @@ function conv() {
   const all = convOrder(S.msgs.get(f.id)?.values() ?? [], turnOn(f));
   const act = (kind: string, ic: string, key: Key) => iconBtn(ic, t(key), () => send({ type: 'action', thread: f.id, kind }));
   const ta = h('textarea', { placeholder: t(touchOnly() ? 'write_to_touch' : 'write_to', { agent: f.owner }), ...NO_AUTOFILL,
-    // Phone: writing folds the Summary, so the keyboard leaves room for the messages.
-    onfocus: () => { const sc = narrow() && document.querySelector('.conv details.sumcard') as HTMLDetailsElement | null; if (sc) sc.open = false; } }) as HTMLTextAreaElement;
+    // Writing folds the Summary's detail: it lies over the last messages.
+    onfocus: () => foldSummary() }) as HTMLTextAreaElement;
   const sug = h('div', { class: 'suggest', hidden: true });
   attachMentions(ta, f.space, sug);
   const att = attachments(f.id, f.space, ta);
@@ -3208,19 +3227,21 @@ function conv() {
   const composer = editableComposer(f, ta, sug, att, go);
   const msgs = msgsEl(f, all);
   // `work`: a thread (not a topic nor an empty screen), the graph-paper background (style.css)
-  return h('section', { class: 'conv work' },
-    h('div', { class: 'state' }, h('div', { class: 'crumb' }, backBtn(), kindPill('thread'), `${spaceName(f.space)} · ${f.owner}`, chip(f), bgBadge(f), flowChip(f), columnChip(f), doneTag(f), ciHead(f),
+  return h('section', { class: `conv work${agentWorking(f) ? ' live' : ''}` },
+    h('div', { class: 'state' }, bandEl(), h('div', { class: 'crumb' }, backBtn(), kindPill('thread'), `${spaceName(f.space)} · ${f.owner}`, chip(f), bgBadge(f), flowChip(f), columnChip(f), doneTag(f), ciHead(f),
       fromEl(f), planNavEl(f), costEl(f, 'crumb'), paneClose()),
       h('div', { class: 'row' }, h('h1', {}, ...richText(f.title, f.space)), h('div', { class: 'acts' },
         issueEl(f), ...(f.state === 'idea' || f.state === 'done' ? [act('reopen', 'reopen', 'reopen')] : [act('idea', 'later', 'later'), act('done', 'close', 'close')]), force().el(f), releaseBtn(f), pinBtn(f), archiveBtn(f), linkBtn(`t:${f.id}`, copyUrl(f.id), 'link_thread'), infoBtn())),
       labelsEl(f)),
-    convHeads(h('div', { class: 'bans' }, archivedBanner(f), vettingBanner(f), mergeBanner(f), awaitBanner(f), afterBanner(kitOf(), f, open), lockLine(f)), summaryEl(f)), msgs, composer);
+    convHeads(h('div', { class: 'bans' }, archivedBanner(f), vettingBanner(f), mergeBanner(f), awaitBanner(f), afterBanner(kitOf(), f, open), lockLine(f)), openBarEl(f), summaryEl(f)), msgs, composer);
 }
 /** What comes and goes above `.msgs` (banners, lock line, Summary), in one always-present `display: contents` box.
  *  Why: those siblings are unkeyed and morphdom matches them by position, so one appearing turned the old `.msgs` into
  *  it and built a fresh one at scrollTop 0 (a data-k on `.msgs` does not help: a moved scroller resets too). The banners
  *  sit in their own box before the Summary so that the <details> (unkeyed, see summaryEl) keeps its slot and its fold. */
 const convHeads = (...kids: (Node | null)[]) => h('div', { class: 'heads' }, ...kids);
+// What is open in the conversation (documents, previews, voice) on one line above the Summary: client/src/openbar.ts.
+const openBarEl = (f: PublicThread) => openBar(kitOf(), f, [...docs().openItems!(f), ...previewItems(f)]);
 // ---------------------------------------------------------------- thread info panel (client/src/details.ts)
 // Right column of a thread: Code (issue, repos, branch, PR, commits and their CI), Assets (files, shared resources),
 // Timeline. Asked on opening, on another thread, and again 1.5 s after the open thread moved (`updatedAt`).
@@ -3394,7 +3415,7 @@ const voiceMode = voiceModeModule(kitOf(), S, { urlFor });
 const { editableComposer, voiceAgentOf, sendBtn, startEdit, stepStop, editHint, NO_AUTOFILL, touchOnly, onEnterSend, drafts, bindDraft } = composerModule(kitOf(), S, {
   rand, cap, iconBtn, keyed, costEl, openSecret, noteMentions, pendings, sendWait, pvOpen, openPreview, askVoice, voiceMode,
   replyBanner: f => rp().banner(f), replyCancel: th => rp().cancel(th),
-  paletteOn: () => P.open, profileOn: () => lg().profileOn(), viewerOn: () => !!vw.viewer });
+  paletteOn: () => P.open, profileOn: () => lg().profileOn(), viewerOn: () => !!vw.viewer, avatarClass, face });
 /** Messages of a thread (keyed by id) and the "New messages ↓" pill, cleared once the reader reaches the bottom. */
 function msgsEl(f: PublicThread, all: Message[]) {
   const notice = noticeAfter(S.undelivered, f.id, all.map(m => m.id));
@@ -3561,7 +3582,8 @@ function draw() {
   }
   syncUrl(); SC.seen(S.sel, !('id' in S.view) ? null : S.view.id);
   const pv = pvOpen();
-  if (pv && routeOf(S.view, S.sel) !== pv.route) closePreview(); else pvBar(); // navigated away (Back): the preview stops
+  // Navigated away (Back): the preview stops, unless it is in its own window (client/src/popout.ts).
+  if (pv && !pv.win && routeOf(S.view, S.sel) !== pv.route) closePreview(); else pvBar();
   remember(lastConv, S.view, S.sel);
   if (posted && (S.sel !== posted || (S.view.kind !== 'later' && S.view.kind !== 'closed'))) posted = ''; // left it: forget
   const nYours = yourTurnCount();
@@ -3640,13 +3662,14 @@ function draw() {
   const cols: PaneLayout = { lounge: loungeLayout(v, S.sel), list: isList, info: !!info };
   const ch = patch(app, h('div', { class: pin ? 'shell pinapp' : `shell pane-${paneOf(isList, S.sel)} ${cols.lounge} ${S.drawer ? 'drawer' : ''} ${info || docPane ? 'info' : ''} ${docPane ? 'docopen' : ''}` },
     ...(pin ? [mid] : [side(), mid, right ? keyed(conv(), `v:${routeOf(v, S.sel)}`) : null, info ? keyed(infoPane(info), `i:${info.id}`) : docPane ? keyed(docPane, `d:${S.sel}`) : null, ...grips(cols, h)]),
-    S.drawer ? h('div', { class: 'scrim', 'data-k': 'scrim', onclick: () => { S.drawer = false; render(); } }) : null, sheet(), sg().el(), pcard().el(), P.open ? paletteEl() : null, SC.el(), acct().dialog(), lg().profileDialog(), secretDlg ? secretDialog() : null, NTR.dialog(), SU?.dialog() ?? null, nw().dialog(), nh().el(), vw.viewer ? viewerEl() : null, netbar() ?? updatebar() ?? SU?.bar() ?? agentbar(), askBanner()));
+    S.drawer ? h('div', { class: 'scrim', 'data-k': 'scrim', onclick: () => { S.drawer = false; render(); } }) : null, sheet(), sg().el(), pcard().el(), P.open ? paletteEl() : null, SC.el(), acct().dialog(), lg().profileDialog(), sec().dialog(), so().dialog(), NTR.dialog(), SU?.dialog() ?? null, nw().dialog(), nh().el(), vw.viewer ? viewerEl() : null, netbar() ?? updatebar() ?? SU?.bar() ?? agentbar(), askBanner()));
   shownScreen = screenNow();
   applyCols(cols);
   moved(ch);
   segMotion(app);
   growAll(app); // composer height (no field-sizing): before the scroll restores below
   voiceDock(app);
+  DOCS?.afterRender?.();
   feedRestore(app.querySelector('.list.feed .feed-msgs'), feedA);
   if (feedJump) { // the card may be older than the loaded page: then the feed simply stays at the bottom
     const el = app.querySelector(`.list.feed .feed-msgs > .sc-in > [data-k="c:${CSS.escape(feedJump)}"]`);

@@ -24,6 +24,8 @@ export interface PersonCardHost {
   opened(): void;
   /** An agent's identity card in the space (client/src/agentcardsview.ts), null when it has none. */
   idCard?(agent: string, space: string): HTMLElement | null;
+  /** The agent's inbound mail address in the space (a mail opens a Lounge topic), null when off or not for me. */
+  mail?(agent: string, space: string): string | null;
 }
 
 export interface PersonCardModule {
@@ -74,6 +76,26 @@ export function personCardModule(k: UiKit, host: PersonCardHost): PersonCardModu
     h('span', { class: 'pc-tt' }, title(f)),
     f.space !== from ? h('span', { class: 'pc-sp' }, spaceName(f.space)) : null,
     h('span', { class: 'pc-at' }, ago(f.updatedAt)));
+  /** Copied: the button shows a check for 1.5 s. */
+  let copied = '', copiedTimer: number | undefined;
+  function mailRow(addr: string) {
+    const done = copied === addr;
+    const copy = (e: Event) => {
+      e.stopPropagation();
+      navigator.clipboard.writeText(addr).then(() => {
+        copied = addr; window.clearTimeout(copiedTimer);
+        copiedTimer = window.setTimeout(() => { copied = ''; render(); }, 1500); render();
+      }, () => {});
+    };
+    return h('div', { class: 'pc-mail', 'data-k': 'pc-mail' },
+      h('div', { class: 'pc-h label' }, t('pc_mail')),
+      h('div', { class: 'pc-mail-row' },
+        h('code', { class: 'pc-addr' }, addr.slice(0, addr.indexOf('@') + 1), h('wbr', {}), addr.slice(addr.indexOf('@') + 1)), // a line break, if any, after the @
+        navigator.clipboard ? h('button', { class: `btn ic pc-copy ${done ? 'done' : ''}`, type: 'button', 'data-k': 'pc-mail-copy',
+          title: done ? t('doc_copied') : t('pc_mail_copy'), 'aria-label': done ? t('doc_copied') : t('pc_mail_copy'), onclick: copy },
+          icon(done ? 'check' : 'copy', 14) as unknown as Node) : null),
+      h('div', { class: 'pc-mail-help' }, t('pc_mail_help')));
+  }
   const section = (label: string, list: PublicThread[], from: string) => list.length
     ? [h('div', { class: 'pc-h label' }, label), ...list.map(f => row(f, from))] : [];
 
@@ -91,6 +113,7 @@ export function personCardModule(k: UiKit, host: PersonCardHost): PersonCardModu
       w ? h('button', { class: 'pc-now', type: 'button', 'data-k': 'pc-now', onclick: (e: Event) => { e.stopPropagation(); cur = null; host.go(w); render(); } },
         h('span', { class: 'pc-dot', 'aria-hidden': 'true' }), h('span', {}, t('pc_working_on', { title: title(w) }))) : null,
       p.kind === 'agent' ? host.idCard?.(p.id, p.space) ?? null : null,
+      ...(p.kind === 'agent' ? [host.mail?.(p.id, p.space)].filter((a): a is string => !!a).map(mailRow) : []),
       ...section(t('pc_open'), pl.open, p.space), ...section(t('pc_recent'), pl.recent, p.space),
       pl.open.length || pl.recent.length ? null : h('div', { class: 'pc-empty' }, t('pc_nothing')),
     ];

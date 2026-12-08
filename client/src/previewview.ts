@@ -4,10 +4,11 @@
 // what this returns (frames, the composer's Voice button, the dock after each render). Built once at load, at the
 // place the block had in main.ts, so its window listeners keep their order.
 import type { HubFrame, Message, PublicThread } from '../../protocol/frames.ts';
-import { VOICE_ASK_MS, VOICE_ASK_TEXT, visitorLive } from '../../protocol/preview.ts';
+import { VOICE_ASK_MS, VOICE_ASK_TEXT, visitorLive, type PreviewPin } from '../../protocol/preview.ts';
 import { canTalk, type Presence } from '../../protocol/presence.ts';
 import { lang } from './i18n.ts';
 import type { UiKit } from './modules.ts';
+import type { OpenItem } from './openbar.ts';
 import { patch } from './patch.ts';
 import { previewBase, previewOrigin, previewReason, previewReshareText, previewStateText, voiceLineOf, voiceResumeStep, previewStep, type PreviewState, type VoiceResume } from './preview.ts';
 import { routeOf, type View } from './route.ts';
@@ -15,6 +16,7 @@ import { VOICE_AUTOSEND_MS, addPiece, exchangeDeltas, gatePost, gateThread, mark
 import { fromViewer, fromViewerMsg, previewKey, type ToViewer } from '../preview/bridge.ts';
 import { MIC_LEVELS, smoothLevel, startVoice, type VoiceSession } from '../preview/voice.ts';
 import { visitRetry } from '../preview/visitlogic.ts';
+import { openPopout, popoutHere, previewInWindow } from './popout.ts';
 
 declare const __VOICE_WORKLET__: string; // set by the build (scripts/build-client.ts), as in main.ts
 
@@ -62,12 +64,14 @@ export function previewModule(k: UiKit, S: PreviewShared, d: PreviewDeps) {
   type Pv = { cid: string; thread: string; label: string; screen: boolean; route: string; session: string; state: PreviewState; t0: number;
     hello: boolean; queue: ToViewer[]; el: HTMLElement; bar: HTMLElement; frame: HTMLIFrameElement | null; voice: VoiceUi | null;
     /** The line it shows and the times it came back by itself after a cut (pvReopen). */
-    line?: Message; reopened?: number[] };
+    line?: Message; reopened?: number[];
+    /** Shown in its own window (« Open in a window », client/src/popout.ts) instead of the overlay. */
+    win?: Window };
   let pv: Pv | null = null;
   let pvLate = ''; // client_id of a preview closed before its preview.ready: that session is closed as soon as it comes
   /** Raw send that never shows « offline » (closing on a dead socket has nothing to tell the hub). */
   const pvSend = (f: object) => { k.post(f as { type: string }); };
-  function openPreview(m: Message) {
+  function openPreview(m: Message, win?: Window) {
     const p = m.preview;
     if (!p || p.status !== 'on') return;
     if (p.voice) return openVoice(m); // no preview origin involved
@@ -91,16 +95,18 @@ export function previewModule(k: UiKit, S: PreviewShared, d: PreviewDeps) {
     const el = h('div', { class: `pv${screen ? ' pv-screen' : ''}`, 'data-k': 'preview', role: 'dialog', 'aria-modal': 'true', 'aria-label': t('preview_dlg', { label: p.label }) },
       bar, frame, ...(nav ? [nav] : []));
     pv = { cid, thread: m.thread, label: p.label, screen, route: routeOf(S.view, S.sel), session: '', state: { k: 'connecting' }, t0: performance.now(),
-      hello: false, queue: [], el, bar, frame, voice: null, line: m };
-    document.body.append(el);
+      hello: false, queue: [], el, bar, frame, voice: null, line: m, ...(win ? { win } : {}) };
+    (win ?? window).document.body.append(el);
     pvBar();
     const mine = pv;
     window.setTimeout(() => { if (pv === mine && !mine.session) pvFail('timeout'); }, PV_READY_MS);
   }
-  function closePreview() {
+  /** `keepWin`: the same preview comes back at once in its window (pvReopen). */
+  function closePreview(keepWin = false) {
     const p = pv;
     if (!p) return;
     pv = null;
+    if (p.win && !keepWin && !p.win.closed) p.win.close();
     if (p.session) pvSend({ type: 'preview.close', session: p.session }); else pvLate = p.cid;
     if (p.voice) { window.clearTimeout(p.voice.pending?.timer); window.clearInterval(p.voice.wait); p.voice.s.close(); }
     p.el.remove();
@@ -120,7 +126,43 @@ export function previewModule(k: UiKit, S: PreviewShared, d: PreviewDeps) {
     const s = pv.state;
     patch(pv.bar, icon(pv.voice ? 'mic' : pv.screen ? 'smartphone' : 'monitor', 15) as unknown as Node, h('span', { class: 'pv-label', title: pv.label }, pv.label),
       h('span', { class: `pv-st ${s.k}`, role: 'status', 'data-k': 'pv-st' }, s.k === 'failed' && s.code === 'mic' ? t('voice_mic_denied') : s.k === 'failed' && s.code === 'mic_dead' ? t('voice_mic_dead') : s.k === 'failed' && s.code === 'ask_timeout' ? t('voice_ask_timeout', { agent: pv.label }) : s.k === 'failed' && s.code === 'agent_offline' ? t('voice_agent_offline', { agent: cap(S.threads.get(pv.thread)?.owner ?? pv.label) }) : previewStateText(s, t, lang())),
-      iconBtn('x', t(pv.voice ? 'voice_close' : 'preview_close'), closePreview, { class: 'btn ic pv-close', 'data-k': 'pv-close' }));
+      ...(!pv.voice && !pv.win && popoutHere() ? [iconBtn('popout', t('popout'), popOutPreview, { class: 'btn ic', 'data-k': 'pv-popout' })] : []),
+      iconBtn('x', t(pv.voice ? 'voice_close' : 'preview_close'), () => closePreview(), { class: 'btn ic pv-close', 'data-k': 'pv-close' }));
+  }
+  /** The overlay's preview goes to its own window: the overlay closes, the same line opens there (a new session, as
+   *  after a cut). Closing the window closes the preview. */
+  function popOutPreview() {
+    const p = pv;
+    if (!p?.line || p.voice || p.win) return;
+    previewWindow(p.line, () => {}, () => pv === p); // blocked by the browser: the overlay stays
+  }
+  /** Opens `line` in its own window (client/src/popout.ts); `blocked` when the browser refused it or it never loaded,
+   *  `still` false = the click is stale (the preview was closed or replaced meanwhile). window.open runs in this call:
+   *  call it from the click, or the browser blocks it. */
+  function previewWindow(line: Message, blocked: () => void, still: () => boolean) {
+    let w: Window | null = null;
+    void openPopout(line.preview!.label, () => { if (w && pv?.win === w) closePreview(); }, line.preview!.device !== undefined ? { w: 480, h: 920 } : undefined).then(x => {
+      if (!x) return blocked();
+      if (!still()) { x.close(); return; }
+      w = x;
+      w.addEventListener('message', onViewerMsg);
+      w.addEventListener('keydown', onEsc, true);
+      openPreview(line, w); // closes the open one first
+      if (!pv) w.close();
+      render(); // after the click's own render: the open bar's pill shows it open
+    });
+  }
+  /** « Open preview » (the card's button, the open bar's pill): in its own window on a desktop, never the overlay first;
+   *  the overlay on a phone, in the iOS app, in a narrow window, for voice, and when the browser blocks the popup. */
+  let pvOpening = '';
+  function openPreviewHere(m: Message) {
+    const p = m.preview;
+    if (!p || !PV_BASE || !previewInWindow(p, popoutHere())) return openPreview(m);
+    if (pv?.win && pv.line?.id === m.id && !pv.win.closed) { pv.win.focus(); return; } // already in its window
+    if (pvOpening) return; // a second click while the window loads
+    pvOpening = m.id;
+    const before = pv;
+    previewWindow(m, () => { pvOpening = ''; openPreview(m); render(); }, () => { pvOpening = ''; return pv === before; });
   }
   function pvState(ev: Parameters<typeof previewStep>[1]) {
     if (!pv) return;
@@ -156,7 +198,8 @@ export function previewModule(k: UiKit, S: PreviewShared, d: PreviewDeps) {
     else voiceOrFail(f.code);
     return true;
   }
-  window.addEventListener('message', (e) => {
+  // The viewer frame posts to its parent: this window, or the preview's own window (listened to the same way).
+  function onViewerMsg(e: MessageEvent) {
     if (!pv?.frame || !fromViewer(e, PV_ORIGIN, pv.frame.contentWindow)) return; // gate: the overlay iframe, at the preview origin
     const m = fromViewerMsg(e.data);
     if (!m) return;
@@ -165,23 +208,25 @@ export function previewModule(k: UiKit, S: PreviewShared, d: PreviewDeps) {
     else if (m.type === 'failed') { pvState({ failed: m.code }); if (pv.session) pvSend({ type: 'preview.close', session: pv.session }); }
     else if (m.type === 'closed' && pvReopen()) return;
     else pvState(m.type);
-  });
+  }
+  window.addEventListener('message', onViewerMsg);
   /** The open channel dropped (network change, the agent's peer at its cap): the same preview opens again by itself, a
    *  new session with fresh TURN credentials, within the visitor page's budget (client/preview/visitlogic.ts). */
   function pvReopen(): boolean {
     const p = pv, now = Date.now();
     if (!p?.line || p.state.k === 'connecting' || !visitRetry(p.reopened ?? [], now, null)) return false;
-    closePreview();
-    openPreview(p.line);
+    closePreview(true);
+    openPreview(p.line, p.win);
     if (pv) pv.reopened = [...(p.reopened ?? []), now];
     return true;
   }
   // Leaving the page: the agent's peer stops (a new page or connection can't own this session).
-  window.addEventListener('pagehide', closePreview);
-  window.addEventListener('keydown', (e) => {
+  window.addEventListener('pagehide', () => closePreview());
+  function onEsc(e: KeyboardEvent) {
     if (!pv || e.key !== 'Escape') return;
     e.preventDefault(); e.stopImmediatePropagation(); closePreview();
-  }, true);
+  }
+  window.addEventListener('keydown', onEsc, true);
   // ---------------------------------------------------------------- voice channel (preview kind `voice`)
   // Same line, session, gates and overlay frame as a screen share, but no iframe: the peer connection, the microphone and
   // the playback run in this page (client/preview/voice.ts). Show-then-send: a transcript (`turn`) shows with Send /
@@ -443,13 +488,47 @@ export function previewModule(k: UiKit, S: PreviewShared, d: PreviewDeps) {
         : cardBand(ic, t('preview_card'), t('preview_by', { agent: cap(p.agent), port: p.port ?? 0 })),
       h('div', { class: 'k-body' },
         h('div', { class: 'ni-title md' }, p.label),
-        h('div', { class: 'pc' }, t(screen ? 'preview_hint_screen' : 'preview_hint')),
+        h('div', { class: 'pc' }, t(previewInWindow(p, popoutHere()) ? (screen ? 'preview_hint_screen_win' : 'preview_hint_win') : screen ? 'preview_hint_screen' : 'preview_hint')),
         h('div', { class: 'opts' },
-          trusted ? h('button', { class: 'btn pri pv-open', type: 'button', 'data-k': `pv-open:${m.id}`, onclick: () => openPreview(m) }, ...go(t(screen ? 'preview_open_screen' : 'preview_open')))
+          trusted ? h('button', { class: 'btn pri pv-open', type: 'button', 'data-k': `pv-open:${m.id}`, onclick: () => openPreviewHere(m) }, ...go(t(screen ? 'preview_open_screen' : 'preview_open')))
             : h('span', { class: 'pc' }, t('preview_lead_only')),
           trusted ? h('button', { class: 'btn pv-visit-new', type: 'button', 'data-k': `pv-visit:${m.id}`, disabled: pvVisitBusy === m.id, onclick: () => void visitLink(m, true) },
             withIcon('link', t(visitorLive(p, Date.now()) ? 'visit_new' : 'visit_btn'))) : null),
         trusted ? visitBox(m) : null));
+  }
+  // ---------------------------------------------------------------- active previews (`Thread.previews`)
+  // One item per active preview in the open bar (protocol/preview.ts « Active previews »): the hub keeps the list,
+  // so a preview stays at hand when its line is far up or out of the loaded window. Open and Stop for a lead only;
+  // Stop asks the hub (`preview.end`), whose thread.upserted then takes the item away.
+  let pvEndBusy = '', pvEndErr: { msg: string; text: string } | null = null;
+  async function endPreview(th: PublicThread, pin: PreviewPin) {
+    if (pvEndBusy) return;
+    pvEndBusy = pin.msg; pvEndErr = null; render();
+    const f = await request({ type: 'preview.end', thread: th.id, msg: pin.msg }, 10_000, true);
+    pvEndBusy = '';
+    if (f?.type === 'ack') { if (pv && pv.thread === th.id && (pv.line?.id === pin.msg || (pin.voice && pv.voice))) closePreview(); }
+    else pvEndErr = { msg: pin.msg, text: t('pv_ban_err', { reason: previewReason(f?.type === 'error' ? f.code : 'timeout', t) }) };
+    render();
+  }
+  /** The line an item opens: the loaded one, else the same line rebuilt from the pin (openPreview reads only these). */
+  const pinLine = (th: PublicThread, pin: PreviewPin): Message => {
+    const { msg, ...p } = pin;
+    return S.msgs.get(th.id)?.get(msg) ?? { id: msg, thread: th.id, author: { kind: 'agent', id: pin.agent }, type: 'text', text: '', at: 0, preview: { ...p, status: 'on' } };
+  };
+  /** This pin is the one open here (overlay, window or the voice panel). */
+  const pinOn = (th: PublicThread, pin: PreviewPin) => !!pv && pv.thread === th.id && (pv.line?.id === pin.msg || (!!pin.voice && !!pv.voice));
+  /** The active previews in the open bar (client/src/openbar.ts), latest first. Open (a tap on the pill, or the row's
+   *  button) and Stop for a lead only; a web or screen preview needs the preview origin, voice does not. */
+  function previewItems(th: PublicThread): OpenItem[] {
+    const lead = S.trusted.has(th.space);
+    return [...(th.previews ?? [])].reverse().map(pin => {
+      const screen = pin.device !== undefined, who = cap(pin.agent), on = pinOn(th, pin);
+      return { key: `pv:${pin.msg}`, kind: pin.voice ? 'voice' as const : screen ? 'screen' as const : 'web' as const, at: pin.at ?? 0,
+        label: pin.voice ? who : pin.label, detail: pin.voice ? '' : screen ? `${who} · ${pin.device}` : `${who} · port ${pin.port}`, on,
+        toggle: lead && (pin.voice || PV_BASE) ? () => { if (on) closePreview(); else openPreviewHere(pinLine(th, pin)); render(); } : undefined,
+        stop: lead ? () => void endPreview(th, pin) : undefined, busy: pvEndBusy === pin.msg,
+        err: pvEndErr?.msg === pin.msg ? pvEndErr.text : undefined };
+    });
   }
   // ---------------------------------------------------------------- visitor link (protocol/preview.ts « Visitor link »)
   // A lead makes a link for someone without an account; the token comes back to this tab only, kept in memory (never
@@ -484,5 +563,5 @@ export function previewModule(k: UiKit, S: PreviewShared, d: PreviewDeps) {
         typeof navigator.share === 'function' ? h('button', { class: 'btn', type: 'button', onclick: share }, t('visit_share')) : null) : null,
       url ? h('div', { class: 'sp-hint' }, t('visit_hint', { t: at })) : null, err);
   }
-  return { openPreview, closePreview, onPreviewFrame, voiceDock, pvBar, askVoice, voiceAcked, voiceOnLine, voiceOnMessage, voiceOnThread, voiceDraftEls, previewLineEl, open: () => pv };
+  return { openPreview, closePreview, onPreviewFrame, voiceDock, pvBar, askVoice, voiceAcked, voiceOnLine, voiceOnMessage, voiceOnThread, voiceDraftEls, previewLineEl, previewItems, open: () => pv };
 }

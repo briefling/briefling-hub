@@ -16,6 +16,7 @@ import { canSee } from './router.ts';
 import { visibleTo } from './access.ts';
 import { strongSeverity, type Signal } from '../../protocol/radar.ts';
 import type { ReminderPushJob } from './reminders.ts';
+import type { PilotPushJob } from './pilotadmin.ts';
 import { pushModule } from './modules.ts';
 import { logNotif } from './notiflog.ts';
 
@@ -46,7 +47,7 @@ export interface MemoryPushJob { memory: string }
 export interface RadarPushJob { signal: string; space: string }
 /** An existing account invited by e-mail to a space (hub/src/members.ts): to its devices, while the invitation waits. */
 export interface InvitePushJob { invite: string; to: string; at: number }
-export type PushJob = ThreadPushJob | MemoryPushJob | RadarPushJob | ReminderPushJob | InvitePushJob;
+export type PushJob = ThreadPushJob | MemoryPushJob | RadarPushJob | ReminderPushJob | InvitePushJob | PilotPushJob;
 
 // Push services of the browsers we serve (Chrome/Edge/Android = FCM, Firefox = autopush, Safari = Apple, legacy Edge =
 // WNS). The Push Lambda POSTs to the endpoint: anything else is refused at subscribe, so a member can't make the hub
@@ -197,7 +198,7 @@ async function sendInvitePush(deps: PushDeps, job: InvitePushJob): Promise<PushO
 
 /** Answer of the push service: HTTP status (201 = accepted). */
 export type PushSend = (sub: StoredPush, payload: string, topic: string) => Promise<number>;
-export interface PushDeps { store: Pick<Store, 'getThread' | 'getSpace' | 'listPushes' | 'deletePush' | 'listSpaces' | 'activeThreads' | 'getMessage' | 'lastMessages' | 'getSignal' | 'getItem' | 'mutedIn' | 'mutesOf' | 'emailInvitesOf' | 'putNotifs'>; send: PushSend; now?: () => number }
+export interface PushDeps { store: Pick<Store, 'getThread' | 'getSpace' | 'listPushes' | 'deletePush' | 'listSpaces' | 'activeThreads' | 'getMessage' | 'lastMessages' | 'getSignal' | 'getItem' | 'mutedIn' | 'mutesOf' | 'emailInvitesOf' | 'putNotifs' | 'listAdmins'>; send: PushSend; now?: () => number }
 
 /**
  * App icon badge of each recipient: their Your turn total over every space they see, read at send time (`isMyTurn`,

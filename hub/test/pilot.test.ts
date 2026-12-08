@@ -72,3 +72,23 @@ test('pilot: viewer IP read from CloudFront-Viewer-Address, port dropped (IPv4 a
   assert.equal(viewerIp('2001:db8::1:46532'), '2001:db8::1');
   assert.equal(viewerIp(undefined), '');
 });
+
+test('pilot: a stored sign-up rings the admins with its id only; a refused one or a failing queue never loses or blocks it', async () => {
+  const { db, items } = fakeDb();
+  const rung: string[] = [];
+  const logs: unknown[][] = [], orig = { log: console.log, error: console.error };
+  console.log = (...a: unknown[]) => { logs.push(a) }; console.error = (...a: unknown[]) => { logs.push(a) };
+  try {
+    db.notify = async id => { rung.push(id) };
+    assert.equal((await handlePilot(post(form()), db)).status, 200);
+    assert.deepEqual(rung, [items[0].id]);
+    assert.equal((await handlePilot(post(form({ email: 'bad' })), db)).status, 400);
+    assert.equal(rung.length, 1, 'a refused sign-up rings nobody');
+    db.notify = async () => { throw Object.assign(new Error('Ada@Example.com'), { name: 'QueueDoesNotExist' }) };
+    assert.deepEqual(await handlePilot(post(form({ email: 'b@example.com' }), '203.0.113.8'), db), { status: 200, body: { ok: true } });
+    assert.equal(items.length, 2, 'stored anyway');
+  } finally { Object.assign(console, orig) }
+  const all = JSON.stringify(logs);
+  assert.ok(all.includes('pilot_notify_failed') && all.includes('QueueDoesNotExist'));
+  assert.ok(!/ada|lovelace|example\.com|analytical/i.test(all), `no content in the logs: ${all}`);
+});

@@ -305,7 +305,7 @@ export function memoryModule(k: UiKit, openMail: (space: string, exchange: strin
       oninput: (e: Event) => { M.memQ = (e.target as HTMLInputElement).value; render(); } }) as HTMLInputElement;
     filter.value = M.memQ;
     const pending = tab === 'pending';
-    const origin = (x: SpaceSkill) => x.imported ? h('span', { class: 'mem-imp' }, t('mem_imported_by', { who: name(x.imported.by), repo: x.imported.repo, sha: x.imported.sha.slice(0, 7) }))
+    const origin = (x: SpaceSkill) => x.builtin ? h('span', { class: 'mem-imp', 'data-k': 'sk-builtin' }, t('sk_builtin')) : x.imported ? h('span', { class: 'mem-imp' }, t('mem_imported_by', { who: name(x.imported.by), repo: x.imported.repo, sha: x.imported.sha.slice(0, 7) }))
       : h('span', {}, cap(x.author), ' · ', h('a', { href: routeOf({ kind: 'space', id: x.space }, x.thread) }, k.threadTitle(x.thread) || t('mem_thread')));
     const acts = (x: SpaceSkill) => skillActionsOf(all, x, sk.review, sk.trusted).map(a => h('button', { class: `btn ${a === 'approve' || a === 'restore' ? 'pri' : ''}`, disabled: !!M.memBusy,
       'data-k': `mem-${a}`, onclick: () => skillDecide(x, a) }, t(a === 'approve' && skillReplaced(all, x) ? 'mem_approve_synth' : MEM_ACT[a])));
@@ -338,7 +338,7 @@ export function memoryModule(k: UiKit, openMail: (space: string, exchange: strin
     const row = (x: SpaceSkill) => h('article', { class: `mem row ${x.status}`, 'data-k': `sk-${x.id}` },
       h('button', { class: 'mem-row', type: 'button', 'aria-expanded': 'false', onclick: () => { M.memOpen = x.id; render(); } },
         h('span', { class: 'mem-text' }, h('b', { class: 'mem-ttl sk-name' }, x.name, ' '), x.description), when(x.at),
-        h('span', { class: 'mem-line' }, ...chips(x), ...(x.tags ?? []).map(tg => h('span', { class: 'mem-ht' }, `#${tg}`)), h('span', {}, `· ${x.imported ? t('sk_imported') : cap(x.author)}`))));
+        h('span', { class: 'mem-line' }, ...chips(x), ...(x.tags ?? []).map(tg => h('span', { class: 'mem-ht' }, `#${tg}`)), h('span', {}, `· ${x.builtin ? t('sk_builtin') : x.imported ? t('sk_imported') : cap(x.author)}`))));
     const list = skillsShown(all, tab, M.memQ);
     const body = list.length ? list.map(x => pending ? card(x, false) : M.memOpen === x.id ? card(x, true) : row(x)) : [h('div', { class: 'mx-empty' }, t('mem_none'))];
     return shell(tabs, h('div', { class: 'mem-bar' }, filter), runEl(space, agentName),

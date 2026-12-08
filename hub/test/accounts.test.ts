@@ -1,7 +1,7 @@
 // Accounts of the public platform, step 1 (hub/src/accounts.ts): profile, owner of a space, quotas, the backfill plan.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agentsToOwn, canCreateSpace, planBackfill, quotaIn, setOwner, setValidated, spacesLeft, QUOTA_SPACES_MAX } from '../src/accounts.ts';
+import { agentsToOwn, canCreateSpace, planBackfill, quotaIn, setOwner, setValidated, spacesLeft, DEFAULT_QUOTA_SPACES, QUOTA_SPACES_MAX } from '../src/accounts.ts';
 import { adminsOf, isSpaceAdmin, type Deps, type Space } from '../src/router.ts';
 import { memStore } from './memstore.ts';
 
@@ -34,6 +34,22 @@ test('setValidated: keeps the quota unless one is given, never touches the count
   assert.deepEqual(await d.store.getProfile('ann'), { validated: true, quota: { spaces: 1 }, owned: 1 });
   await setValidated(d, 'ann', true, {});
   assert.deepEqual(await d.store.getProfile('ann'), { validated: true, owned: 1 }, 'empty quota = unlimited');
+});
+
+test('setValidated: a first validation without a quota gets DEFAULT_QUOTA_SPACES; an explicit {} stays unlimited', async () => {
+  const { deps: d } = deps();
+  assert.equal(DEFAULT_QUOTA_SPACES, 15);
+  await setValidated(d, 'ann', true); // pilot accepted, account init, backfill
+  assert.deepEqual(await d.store.getProfile('ann'), { validated: true, quota: { spaces: DEFAULT_QUOTA_SPACES }, owned: 0 });
+  await setValidated(d, 'ann', true, { spaces: 3 });
+  await setValidated(d, 'ann', false); await setValidated(d, 'ann', true);
+  assert.deepEqual((await d.store.getProfile('ann'))!.quota, { spaces: 3 }, 'a stored quota is kept');
+  await setValidated(d, 'bob', true, {});
+  assert.deepEqual(await d.store.getProfile('bob'), { validated: true, owned: 0 }, 'explicit unlimited by a platform admin');
+  await setValidated(d, 'bob', true);
+  assert.deepEqual(await d.store.getProfile('bob'), { validated: true, owned: 0 }, 'already validated: left unlimited');
+  await setValidated(d, 'cid', false);
+  assert.deepEqual(await d.store.getProfile('cid'), { validated: false, owned: 0 }, 'no default on an unvalidated account');
 });
 
 test('setOwner: a member only, moves the count, refused past the quota', async () => {

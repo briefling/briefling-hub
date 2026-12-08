@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { concernsMe, nowFirst, nowTree, parseFilter, rowClass, recentsTree, recentsFlat, recentsTags, recentsUnread, tagHue, TAG_HUES, tagTerms, toggleTag, type RecentsOpts, type RecentRow } from '../src/recents.ts';
+import { concernsMe, focusNext, focusPick, focusQueue, idTime, nowFirst, nowGroups, nowKind, nowTree, turnSince, parseFilter, rowClass, recentsTree, recentsFlat, recentsTags, recentsUnread, tagHue, TAG_HUES, tagTerms, toggleTag, type RecentsOpts, type RecentRow } from '../src/recents.ts';
 import type { PublicThread } from '../../protocol/frames.ts';
 
 const T = 1_790_000_000_000;
@@ -26,7 +26,7 @@ const world = () => [
 ];
 
 test('topics on the rail by the last activity of their whole branch, threads in creation order under their parent', () => {
-  const rows = recentsTree(world(), 's', ALL);
+  const rows = recentsTree(world(), 's', ALL, 'activity');
   // refacto (10) wins through settings (90); fresh (80) before radar (60); General, archived and other spaces left out.
   assert.deepEqual(shape(rows), ['refacto', '  iface', '  mem', '  ex', '    settings', 'fresh', 'radar', '  open']);
   assert.equal(rows[0].at, T + 90, 'a rail row carries its branch activity');
@@ -35,7 +35,7 @@ test('topics on the rail by the last activity of their whole branch, threads in 
 });
 
 test('lines: the rail runs from the first topic to the last, a branch line runs while a sibling follows', () => {
-  const rows = recentsTree(world(), 's', ALL), by = new Map(rows.map(r => [r.f.id, r]));
+  const rows = recentsTree(world(), 's', ALL, 'activity'), by = new Map(rows.map(r => [r.f.id, r]));
   assert.deepEqual(by.get('iface')!.rails, [0], 'column 0: the rail (mem follows, then fresh)');
   assert.deepEqual(by.get('ex')!.rails, [0], 'last child of refacto: the rail goes on to fresh');
   assert.equal(by.get('ex')!.down, true, 'settings hangs under it');
@@ -106,12 +106,12 @@ test('#tag filters on the row\'s own tags (prefix while typed), parents kept as 
   const w = world();
   w[0] = { ...w[0], ...tg(['refactor', 'hub']) }; w[2] = { ...w[2], ...tg(['memory']) }; w[4] = { ...w[4], ...tg(['ui']) };
   w[7] = { ...w[7], ...tg(['ui', 'css']) };
-  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#ui' })), ['refacto?', '  ex?', '    settings', 'fresh']);
-  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#UI #css' })), ['fresh']);
-  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#mem' })), ['refacto?', '  mem']);
-  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: 'settings #ui' })), ['refacto?', '  ex?', '    settings']);
-  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#nope' })), []);
-  assert.equal(recentsTree(w, 's', { ...ALL, q: '#' }).length, recentsTree(w, 's', ALL).length, 'a lone # filters nothing');
+  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#ui' }, 'activity')), ['refacto?', '  ex?', '    settings', 'fresh']);
+  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#UI #css' }, 'activity')), ['fresh']);
+  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#mem' }, 'activity')), ['refacto?', '  mem']);
+  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: 'settings #ui' }, 'activity')), ['refacto?', '  ex?', '    settings']);
+  assert.deepEqual(shape(recentsTree(w, 's', { ...ALL, q: '#nope' }, 'activity')), []);
+  assert.equal(recentsTree(w, 's', { ...ALL, q: '#' }, 'activity').length, recentsTree(w, 's', ALL, 'activity').length, 'a lone # filters nothing');
   assert.deepEqual(recentsTags(w, 's'), ['ui', 'css', 'hub', 'memory', 'refactor']);
   assert.deepEqual(tagTerms('Fix #UI  #'), ['ui']);
 });
@@ -217,10 +217,11 @@ test('parseFilter: a stored filter, anything else the default', () => {
   assert.equal(parseFilter(null, 'all'), 'all');
 });
 
-test('now: « All » brings the past, my branches still first; « Unread » and « For me » filter, my turns always stay', () => {
+test('now: « All » brings the past by creation of its topics, newest first; « Unread » and « For me » filter, my turns always stay', () => {
   const mine = mineOf(['ask']);
+  // Ids of another shape: the creation falls back on the activity of the rail row (quiet 99 … loose 10), mine not first.
   assert.deepEqual(shape(nowTree(nowWorld(), { ...NOW, filter: 'all' }, mine)),
-    ['plan', '  doc', '  ask', 'quiet', 'chat', '  build', 'theirs', 'loose'], 'quiet topic and done doc show; my branch first');
+    ['quiet', 'theirs', 'chat', '  build', 'plan', '  doc', '  ask', 'loose'], 'quiet topic and done doc show');
   assert.deepEqual(shape(nowTree(nowWorld(), { ...NOW, filter: 'unread', unread: f => f.id === 'quiet' }, mine)), ['plan?', '  ask', 'quiet']);
   assert.deepEqual(shape(nowTree(nowWorld(), { ...NOW, filter: 'mine', mine: f => f.id === 'build' }, mine)), ['plan?', '  ask', 'chat?', '  build']);
   assert.deepEqual(shape(nowTree(nowWorld(), { ...NOW, filter: 'all', q: 'build' }, mine)), ['chat?', '  build'], 'typed words narrow my turns too');
@@ -236,4 +237,97 @@ test('nowFirst: no space = create for whoever may create one, wait otherwise; a 
   assert.equal(nowFirst([], false), 'wait');
   assert.equal(nowFirst([{ id: 'a' }], false), null);
   assert.equal(nowFirst(null, true), null);
+});
+
+// Now › Active by kind of decision (Dec 2026): groups in a fixed order, the oldest turn first, « En souffrance » past 7 days.
+const D = 86_400_000, NOWT = T + 30 * D;
+const nid = (at: number) => `${at.toString(36)}abcdef123456`;
+const kinds = () => [
+  th('appr-old', 1, { state: 'you', pendingAsk: nid(NOWT - 20 * D), pendingApproval: true }),
+  th('appr', 2, { state: 'you', pendingAsk: nid(NOWT - 1 * D), pendingApproval: true }),
+  th('ask', 3, { state: 'you', pendingAsk: nid(NOWT - 2 * D), unseen: NOWT - 2 * D }),
+  th('card', 30 * D - 5 * D, { state: 'you' }),
+  th('read-new', 4, { state: 'you', unseen: NOWT - 1 * D }),
+  th('read-old', 5, { state: 'you', unseen: NOWT - 3 * D }),
+  th('act', 6, { state: 'you', outcome: { kind: 'waiting', action: 'merge', at: NOWT - 4 * D }, unseen: NOWT - 1 * D }),
+  th('stale', 7, { state: 'you', unseen: NOWT - 8 * D }),
+  th('run', 30 * D - 60_000, { state: 'run' }),
+  th('theirs', 30 * D - 120_000, { state: 'you' }),
+  th('quiet', 30 * D, { state: 'calm' }),
+];
+const groupsOf = (gs: ReturnType<typeof nowGroups>) => gs.map(g => `${g.key}: ${g.items.map(x => x.f.id).join(' ')}`);
+const notTheirs = (f: PublicThread) => f.state === 'you' && f.id !== 'theirs'; // myTurn: Your turn, mine
+
+test('nowGroups: approve, card, read, action, others, then late; most recent first in each', () => {
+  const gs = nowGroups(kinds(), NOW, notTheirs, NOWT);
+  assert.deepEqual(groupsOf(gs), [
+    'approve: appr appr-old',  // an approval never goes late, and stays on top
+    'card: ask card',          // the question since its id (2 d) before the open card since its activity (5 d)
+    'read: read-new read-old',
+    'action: act',             // a waiting outcome wins over an unseen reply
+    'other: run theirs',
+    'late: stale',
+  ]);
+  const byId = new Map(gs.flatMap(g => g.items).map(x => [x.f.id, x]));
+  assert.equal(byId.get('ask')!.since, NOWT - 2 * D, 'a question: since its id');
+  assert.equal(byId.get('act')!.since, NOWT - 4 * D, 'an action: since the outcome');
+  assert.equal(byId.get('read-old')!.since, NOWT - 3 * D, 'a reply: since the end of the turn');
+  assert.equal(byId.get('card')!.since, T + 25 * D, 'an open card: its last activity');
+  assert.equal(byId.get('appr-old')!.late, false);
+  assert.equal(byId.get('stale')!.late, true);
+  assert.equal(nowGroups([], NOW, () => true, NOWT).length, 0, 'nothing: no group, none empty');
+});
+
+test('nowKind / turnSince: someone else\'s turn, a bad id falls back on updatedAt', () => {
+  assert.equal(nowKind(th('x', 1, { state: 'you', pendingApproval: true, pendingAsk: 'a' }), false), 'other');
+  assert.equal(nowKind(th('x', 1, { state: 'you' }), true), 'card', 'Your turn with no fact sent: an open card or a label');
+  const f = th('x', 9, { state: 'you', pendingAsk: 'not-an-id' });
+  assert.equal(turnSince(f, 'card', NOWT), T + 9);
+  assert.equal(idTime(nid(NOWT), NOWT), NOWT);
+  assert.equal(idTime(nid(NOWT + 5 * D), NOWT), null, 'from the future: not a date');
+  assert.equal(idTime('ab', NOWT), null);
+});
+
+test('nowGroups: a thread under a topic gets it as its root (subtitle); the muted and filtered rows follow nowTree', () => {
+  const w = [topic('plan', 1, { spawned: ['ask'] }), th('ask', 2, { from: 'plan', state: 'you', unseen: NOWT - D })];
+  const [g] = nowGroups(w, NOW, f => f.id === 'ask', NOWT);
+  assert.deepEqual(groupsOf([g]), ['read: ask'], 'the inactive topic is context, not a row');
+  assert.equal(g.items[0].root?.id, 'plan');
+  assert.deepEqual(nowGroups(w, NOW, () => false, NOWT, new Set(['s'])), [], 'muted space: only my turns');
+  assert.deepEqual(nowGroups(w, { ...NOW, q: 'nomatch' }, f => f.id === 'ask', NOWT), []);
+});
+
+test('focus mode: my decisions only, the oldest first in each group whatever the list order, late last; Next skips what no longer waits; the end is null', () => {
+  const q = focusQueue(nowGroups(kinds(), NOW, notTheirs, NOWT)).map(x => x.f.id);
+  assert.deepEqual(q, ['appr-old', 'appr', 'card', 'ask', 'read-old', 'read-new', 'act', 'stale']);
+  const waiting = new Set(q.filter(id => id !== 'card'));
+  assert.equal(focusPick(q, 'card', waiting), 'ask', 'the one on screen was handled: the next one');
+  assert.equal(focusPick(q, 'appr', waiting), 'appr');
+  assert.equal(focusNext(q, 'appr', waiting), 'ask');
+  assert.equal(focusNext(q, 'stale', waiting), null);
+  assert.equal(focusPick(q, 'stale', new Set()), null);
+});
+
+test('« All » by the creation of the topic (its id), the newest first, whatever the activity; a rail row dated by it', () => {
+  const old = topic(nid(NOWT - 9 * D), 99, { spawned: [nid(NOWT - 8 * D)] }), kid = th(nid(NOWT - 8 * D), 100, { from: old.id });
+  const young = topic(nid(NOWT - 1 * D), 1);
+  const rows = recentsTree([old, kid, young], 's', ALL);
+  assert.deepEqual(rows.map(r => r.f.id), [young.id, old.id, kid.id], 'busy old topic after the young quiet one');
+  assert.equal(rows[0].at, NOWT - 1 * D, 'the rail row: its creation');
+  assert.deepEqual(recentsTree([old, kid, young], 's', ALL, 'activity').map(r => r.f.id), [old.id, kid.id, young.id]);
+});
+
+test('nowGroups « For me »: my turns in their groups, someone else\'s turn in a topic of mine, then « the rest » by latest activity', () => {
+  const w = [...kinds(), th('mytopic', 40 * D, { state: 'calm' }), th('mention', 41 * D, { state: 'done' }), th('busy', 42 * D, { state: 'run' })];
+  const forMe = (f: PublicThread) => notTheirs(f) || ['mytopic', 'mention', 'busy'].includes(f.id);
+  const gs = nowGroups(w, { ...NOW, filter: 'mine', mine: forMe }, notTheirs, NOWT);
+  assert.deepEqual(groupsOf(gs), [
+    'approve: appr appr-old', 'card: ask card', 'read: read-new read-old', 'action: act',
+    'other: busy',             // mine (my topic) and active, not my turn
+    'late: stale',
+    'rest: mention mytopic',   // mine, not active: the latest first, never late
+  ]);
+  assert.equal(gs.at(-1)!.items[0].since, T + 41 * D, 'the rest: its last activity');
+  assert.deepEqual(focusQueue(gs).map(x => x.f.id).includes('mention'), false, 'the focus mode leaves the rest out');
+  assert.deepEqual(groupsOf(nowGroups(w, NOW, notTheirs, NOWT)).some(g => g.startsWith('rest')), false, 'Active: no rest');
 });

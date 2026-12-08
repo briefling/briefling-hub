@@ -246,10 +246,10 @@ test('Driver: the external board needs a Project; identities typed one per line,
   const g = formOf({ ...saved, board: true, driver: 'board', identities: ['camille-uplift'] });
   assert.equal(g.identities, 'camille-uplift');
   assert.equal(changed(g, { ...saved, board: true, driver: 'board', identities: ['camille-uplift'] }), false);
-  const typed = { ...g, identities: ' Camille-Uplift \n\ngideon-uplift, kiki-uplift\n' };
-  assert.deepEqual(identityList(typed.identities), ['camille-uplift', 'gideon-uplift', 'kiki-uplift']);
+  const typed = { ...g, identities: ' Camille-Uplift \n\ngideon-uplift, pixel-uplift\n' };
+  assert.deepEqual(identityList(typed.identities), ['camille-uplift', 'gideon-uplift', 'pixel-uplift']);
   assert.equal(formError(typed), null);
-  assert.deepEqual([payload(typed, 'c').driver, payload(typed, 'c').identities], ['board', ['camille-uplift', 'gideon-uplift', 'kiki-uplift']]);
+  assert.deepEqual([payload(typed, 'c').driver, payload(typed, 'c').identities], ['board', ['camille-uplift', 'gideon-uplift', 'pixel-uplift']]);
   assert.equal(changed(typed, { ...saved, board: true, driver: 'board', identities: ['camille-uplift'] }), true);
   assert.match(formError({ ...g, identities: 'not a login' }) ?? '', /not a login/);
   assert.match(formError({ ...g, identities: 'a.\nb' }) ?? '', /a\./);

@@ -96,10 +96,11 @@ async function human(deps: Deps, who: Principal, f: any, reply: Reply) {
   }
   if (f.type === 'platform.account') {
     need(typeof f.user === 'string' && USER_RE.test(f.user) && typeof f.validated === 'boolean', 'bad_frame');
-    const quota = quotaIn(f.quota); need(quota !== null, 'bad_frame');
+    // No quota in the frame (Validate / Remove validation) = keep the stored one, or the default on a first validation.
+    const quota = f.quota === undefined ? undefined : quotaIn(f.quota); need(quota !== null, 'bad_frame');
     need(!!(await deps.store.getProfile(f.user)) || (await directory(deps)).people.has(f.user), 'not_found'); // no profile for an invented id
-    await setValidated(deps, f.user, f.validated, quota!);
-    console.log('platform_account', JSON.stringify({ by: who.id, user: f.user, validated: f.validated, quota: quota!.spaces ?? null }));
+    await setValidated(deps, f.user, f.validated, quota ?? undefined);
+    console.log('platform_account', JSON.stringify({ by: who.id, user: f.user, validated: f.validated, quota: quota ? quota.spaces ?? null : 'kept' }));
     return answer();
   }
   if (f.type === 'platform.create') {

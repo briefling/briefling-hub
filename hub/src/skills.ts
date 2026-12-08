@@ -5,7 +5,7 @@
 // space as `skill.updated`. Plugged in through hub/src/modules.ts, no on/off.
 import type { HubFrame, Principal } from '../../protocol/frames.ts';
 import { agentReviews, canReview, decide, emptyVocab, memoryChunks, type MemoryMode } from '../../protocol/memory.ts';
-import { SKILL_LIVE_MAX, SKILL_NAME_RE, SKILL_PENDING_MAX, agentSkill, publishedSkill, reviewedSkillStatus, skillNeedsTrust, skillProposalIn, skillIndex, type Lesson, type SpaceSkill } from '../../protocol/skills.ts';
+import { SKILL_LIVE_MAX, SKILL_NAME_RE, SKILL_PENDING_MAX, BUILTIN_SKILL_NAME, SKILL_READ_PENDING_MAX, agentPendingSkill, agentSkill, builtinSkill, pendingSkills, isReservedSkillName, publishedSkill, reviewedSkillStatus, skillNeedsTrust, skillProposalIn, skillIndex, type Lesson, type SpaceSkill } from '../../protocol/skills.ts';
 import { Refused, broadcast, id, inTurn, memberSpace, need, readableSpace, str, turnAuthor, type Deps, type Instance, type Space, type StoredThread } from './router.ts';
 import { memoryAgentOf, memoryMode, memoryTopicSpace, memoryTopicTurn, wakeMemoryAgent } from './memory.ts';
 import { memoryTags } from './tags.ts';
@@ -54,12 +54,18 @@ async function skillRead(deps: Deps, cur: StoredThread, as: string, f: any, repl
   const space = await memoryTopicSpace(deps, cur, as, f.space) ?? await readableSpace(deps, inst, cur, as, f.space);
   const all = await listSkills(deps, space.id);
   if (f.name !== undefined) {
-    const s = publishedSkill(all, f.name); need(!!s, 'not_found');
-    logSkillUse({ op: 'read', space: space.id, agent: as, thread: cur.id, name: s!.name });
-    await reply({ v: 2, type: 'skill.result', client_id: f.client_id, space: space.id, skills: [agentSkill(s!)] });
+    // The built-in skill (protocol/briefling-skill.ts) under its reserved name, in every space.
+    const s = isReservedSkillName(f.name) ? builtinSkill(space.id) : publishedSkill(all, f.name);
+    // The proposals of that name still waiting, marked not validated: what a new proposal must take into account.
+    const waiting = isReservedSkillName(f.name) ? [] : pendingSkills(all, f.name);
+    need(!!s || waiting.length > 0, 'not_found');
+    const pending = waiting.slice(0, SKILL_READ_PENDING_MAX).map(agentPendingSkill);
+    logSkillUse({ op: 'read', space: space.id, agent: as, thread: cur.id, name: f.name, ...(waiting.length ? { pending: waiting.length } : {}) });
+    await reply({ v: 2, type: 'skill.result', client_id: f.client_id, space: space.id, skills: s ? [agentSkill(s)] : [],
+      ...(pending.length ? { pending } : {}), ...(waiting.length > pending.length ? { pending_more: waiting.length - pending.length } : {}) });
     return;
   }
-  const live = all.filter(s => s.status === 'published').sort((a, b) => a.name < b.name ? -1 : 1);
+  const live = [builtinSkill(space.id), ...all.filter(s => s.status === 'published' && !isReservedSkillName(s.name)).sort((a, b) => a.name < b.name ? -1 : 1)];
   logSkillUse({ op: 'list', space: space.id, agent: as, thread: cur.id, n: live.length });
   await reply({ v: 2, type: 'skill.result', client_id: f.client_id, space: space.id, skills: [], index: live.map(s => ({ name: s.name, description: s.description, ...(s.tags?.length ? { tags: s.tags } : {}) })) });
 }
@@ -67,10 +73,13 @@ async function skillRead(deps: Deps, cur: StoredThread, as: string, f: any, repl
 /**
  * `skill_propose`: a new skill, or a new version of a published one (same name): never a direct write, it waits for a
  * human in the Skills tab. Same turn gate as memory_propose (the conversation's space only). Tags go through the
- * memory's vocabulary (one tag list per space).
+ * memory's vocabulary (one tag list per space). One card per name (decision of Dec 4 2026): skill_read served the
+ * proposals of that name still waiting, the agent started from the published text and kept what holds in them, so its
+ * proposal archives them (`supersededBy`, restorable by a lead) and the diff stays against the published version.
  */
 async function skillPropose(deps: Deps, cur: StoredThread, as: string, f: any, reply: Reply) {
   need(str(f.client_id, 64), 'bad_frame');
+  need(f.name !== BUILTIN_SKILL_NAME, 'reserved'); // the built-in skill: maintained with the code, never by a space
   const p = skillProposalIn(f); need(!!p, 'bad_frame');
   need(inTurn(cur, as), 'no_turn');
   need(!cur.access, 'private'); // a private conversation stays out of the space's skills (hub/src/access.ts)
@@ -80,7 +89,8 @@ async function skillPropose(deps: Deps, cur: StoredThread, as: string, f: any, r
   const by = pass?.by ?? await turnAuthor(deps, space!, cur); need(!!by, 'no_turn');
   const [all, mem, vocab] = await Promise.all([listSkills(deps, space!.id), deps.store.listMemory(space!.id), deps.store.getMemoryVocab(space!.id)]);
   need(all.filter(s => s.status === 'published' || s.status === 'pending').length < SKILL_LIVE_MAX, 'skills_full');
-  need(all.filter(s => s.status === 'pending').length < SKILL_PENDING_MAX, 'queue_full');
+  const older = pendingSkills(all, p!.name); // archived by this one: they leave the queue as it enters
+  need(all.filter(s => s.status === 'pending').length - older.length < SKILL_PENDING_MAX, 'queue_full');
   const tags = p!.tags.length ? memoryTags(space!, p!.tags, mem, vocab ?? emptyVocab(space!.id)) : [];
   const old = publishedSkill(all, p!.name);
   // Agent and agentAuto modes: the memory agent checks it first (duplicates, format, size), never its own proposal.
@@ -94,7 +104,13 @@ async function skillPropose(deps: Deps, cur: StoredThread, as: string, f: any, r
   need(await deps.store.putItem(space!.id, SKILL_KIND, skill, null), 'stale');
   logSkillUse({ op: 'propose', space: space!.id, agent: as, thread: cur.id, id: skill.id, name: skill.name, update: !!old, chars: skill.text.length });
   await broadcast(deps, space!.id, { v: 2, type: 'event', event: 'skill.updated', data: skill });
-  await reply({ v: 2, type: 'skill.proposed', client_id: f.client_id, id: skill.id, name: skill.name, status: skill.status, ...(old ? { update: true } : {}) });
+  await reply({ v: 2, type: 'skill.proposed', client_id: f.client_id, id: skill.id, name: skill.name, status: skill.status, ...(old ? { update: true } : {}),
+    ...(older.length ? { superseded: older.length } : {}) });
+  for (const o of older) {
+    const gone: SpaceSkill = { ...o, status: 'archived', supersededBy: skill.id, version: o.version + 1 };
+    if (!(await save(deps, space!.id, gone, o.version))) console.error('skill_archive_stale', JSON.stringify({ space: space!.id, id: o.id }));
+  }
+  if (older.length) console.log('skill_superseded', JSON.stringify({ space: space!.id, id: skill.id, name: skill.name, ids: older.map(o => o.id) }));
   if (auto) {
     const gone: SpaceSkill = { ...old!, status: 'archived', supersededBy: skill.id, version: old!.version + 1 };
     if (!(await save(deps, space!.id, gone, old!.version))) console.error('skill_archive_stale', JSON.stringify({ space: space!.id, id: old!.id }));
@@ -144,7 +160,8 @@ async function human(deps: Deps, who: Principal, f: any, reply: Reply) {
   const trusted = space.trusted.includes(who.id), review = canReview(memoryMode(space), true, trusted);
   if (f.type === 'skill.list') {
     const all = (await listSkills(deps, space.id)).sort((a, b) => b.at - a.at);
-    const [first, ...rest] = memoryChunks(all);
+    // The built-in skill heads the list, read-only (no action on it: it is not stored, skill.decide finds nothing).
+    const [first, ...rest] = memoryChunks([builtinSkill(space.id), ...all]);
     await reply({ v: 2, type: 'skills', space: space.id, skills: first, review, trusted, more: rest.length > 0 });
     for (const [i, chunk] of rest.entries()) await reply({ v: 2, type: 'skills.entries', space: space.id, skills: chunk, more: i < rest.length - 1 });
     return;
@@ -155,6 +172,7 @@ async function human(deps: Deps, who: Principal, f: any, reply: Reply) {
   const cur = all.find(s => s.id === f.id); need(!!cur, 'not_found');
   const other = publishedSkill(all, cur!.name);
   const publishes = f.action === 'approve' || f.action === 'restore';
+  need(!(publishes && isReservedSkillName(cur!.name)), 'reserved'); // an older stored version would shadow the built-in
   // An approval that would replace a published version needs a trusted human, whatever `replaces` said at proposal time.
   need(skillNeedsTrust(f.action, { replaces: cur!.replaces ?? (publishes && other && other.id !== cur!.id ? other.id : undefined) }) ? trusted : review, 'forbidden');
   need(cur!.version === f.version, 'stale');

@@ -188,3 +188,9 @@ test('pendingTarget: the stored tap opens once, only if fresh and well formed', 
   for (const bad of [null, 'x', {}, { space: '', thread: 't1', at: now }, { space: 'jyd', thread: 't1' }, { space: 'jyd', thread: '', at: now }, { space: 'x'.repeat(65), thread: 't', at: now }])
     assert.equal(pendingTarget(bad, now), null, JSON.stringify(bad));
 });
+
+test('notificationOf: a new pilot request opens Platform › Requests, one at a time; its tap target survives a closed app', () => {
+  const n = notificationOf({ title: 'Nouvelle demande pilote', body: 'À qualifier dans Plateforme › Demandes.', space: 'platform', view: 'pilots', badge: 2 });
+  assert.deepEqual(n, { title: 'Nouvelle demande pilote', body: 'À qualifier dans Plateforme › Demandes.', tag: 'pilots', thread: '', space: 'platform', view: 'pilots', url: '/#/platform', badge: 2 });
+  assert.deepEqual(pendingTarget({ space: 'platform', thread: '', view: 'pilots', at: 1000 }, 2000), { space: 'platform', thread: '', view: 'pilots', at: 1000 });
+});

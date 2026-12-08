@@ -6,8 +6,11 @@
 // Pure types and rules: DOM-free, imported by the hub, the client and the tests.
 
 /** Why it rang: Your turn, an approval waiting, a turn lost, a new message, a strong Radar signal, memory entries to
- *  review, a reminder due, an invitation to a space. */
-export const NOTIF_KINDS = ['turn', 'approve', 'lost', 'msg', 'radar', 'memory', 'reminder', 'invite'] as const;
+ *  review, a reminder due, an invitation to a space, a new pilot request (global admins; `space` = PILOT_SPACE). */
+export const NOTIF_KINDS = ['turn', 'approve', 'lost', 'msg', 'radar', 'memory', 'reminder', 'invite', 'pilot'] as const;
+/** `space` of a pilot request's notification (row, push payload, tap target): the Platform page's route, a reserved
+ *  name no space can take (RESERVED_SPACES), so every check that wants a space keeps one. */
+export const PILOT_SPACE = 'platform';
 export type NotifKind = typeof NOTIF_KINDS[number];
 /** Kept 7 days (DynamoDB TTL, and filtered at read: the TTL deletes up to two days late). */
 export const NOTIF_TTL_MS = 7 * 86_400_000;
@@ -34,6 +37,7 @@ export function notifTarget(i: Pick<NotifItem, 'kind' | 'space' | 'thread' | 'ms
   if (i.kind === 'radar') return { type: 'open', space: i.space, view: 'radar' };
   if (i.kind === 'memory') return { type: 'open', space: i.space, view: 'memory' };
   if (i.kind === 'invite') return { type: 'open', space: i.space, view: 'join' };
+  if (i.kind === 'pilot') return { type: 'open', space: i.space, view: 'pilots' };
   if (i.kind === 'reminder' && !i.thread) return { type: 'open', space: i.space, view: 'reminders' };
   return { type: 'open', space: i.space, thread: i.thread, ...(i.msg ? { msg: i.msg } : {}) };
 }

@@ -24,6 +24,13 @@ test('capWarn: what the agent in charge or an applet runner lacks; unknown never
   assert.deepEqual(capWarn(['space_threads'], 'applet'), ['cards', 'reading'], 'a feature needs all its tools');
 });
 
+test('featuresOf: pass_submit stands for the former pass tools (mails = mail_import + pass_submit on a new release)', () => {
+  const now = [...ACP.filter(t => !['exchange_read', 'exchange_summary'].includes(t)), 'pass_submit'];
+  assert.ok(featuresOf(now)!.includes('mails'));
+  assert.ok(!featuresOf(now.filter(t => t !== 'pass_submit'))!.includes('mails'), 'neither the old tools nor pass_submit: no mails');
+  assert.ok(featuresOf(ACP)!.includes('mails'), 'an older release with the 11 tools keeps it');
+});
+
 test('toolsReported: valid names only, deduped, sorted; anything but a list = not reported', () => {
   assert.equal(toolsReported(undefined), undefined);
   assert.equal(toolsReported('turn_outcome'), undefined);

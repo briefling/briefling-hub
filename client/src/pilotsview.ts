@@ -6,8 +6,10 @@ import type { UiKit } from './modules.ts';
 import { matches, table } from './pftable.ts';
 
 type Pilots = Extract<HubFrame, { type: 'pilots' }>;
+const pending = (l: readonly PilotRequest[]) => l.filter(p => p.status === 'to_qualify').length;
 
-export function pilotsModule(k: UiKit) {
+/** `count`: the requests to qualify, told at each list the hub sends (the badge of the sidebar and the tab). */
+export function pilotsModule(k: UiKit, count: (n: number) => void = () => {}) {
   const { h, t, render, request } = k;
   let list: PilotRequest[] | null = null, loading = false, busy: string | null = null, msg: { err: boolean; text: string } | null = null;
 
@@ -16,13 +18,13 @@ export function pilotsModule(k: UiKit) {
     loading = true;
     const r = await request({ type: 'pilots.list' }, 8000) as Pilots | null;
     loading = false;
-    if (r?.type === 'pilots') { list = r.list; render() }
+    if (r?.type === 'pilots') { list = r.list; count(pending(list)); render() }
   }
   async function accept(p: PilotRequest) {
     busy = p.id; msg = null; render();
     const r = await request({ type: 'pilots.accept', id: p.id }, 15000, true) as Pilots | Extract<HubFrame, { type: 'error' }> | null;
     busy = null;
-    if (r?.type === 'pilots') { list = r.list; msg = { err: false, text: t(r.accepted?.result === 'invited' ? 'pilot_invited' : 'pilot_validated', { email: p.email }) } }
+    if (r?.type === 'pilots') { list = r.list; count(pending(list)); msg = { err: false, text: t(r.accepted?.result === 'invited' ? 'pilot_invited' : 'pilot_validated', { email: p.email }) } }
     else msg = { err: true, text: k.errText(r?.type === 'error' ? r.code : 'timeout') };
     render();
   }

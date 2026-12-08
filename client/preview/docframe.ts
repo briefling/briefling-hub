@@ -4,8 +4,9 @@
 // directive makes the page an opaque origin even if it is opened any other way: no cookie, storage, service worker nor
 // DOM of the preview origin or the app. The document's own scripts and styles run (inline only), but nothing loads or
 // connects from outside: no fetch, XHR, WebSocket, image, font, frame, form nor worker URL. Contract with the app: the
-// page (./doc.ts, inlined by scripts/build-client.ts) posts DOC_READY to its parent, the app answers once with the
-// document's text, the page writes it over itself. Residual, known: a script of the document can still navigate its
+// page (./doc.ts, inlined by scripts/build-client.ts) posts DOC_READY to its parent with a MessagePort, the app answers
+// once on that port with the document's text, the page writes it over itself (the port, because in a document's own
+// window the app's code runs in the opener tab: a message it posts does not come from the frame's parent). Residual, known: a script of the document can still navigate its
 // own frame (a link, `location`) or open a WebRTC peer; the frame holds nothing but that document's text.
 // infra/app.ts serves DOC_CSP on that path (CloudFront behaviour `/__viewer/doc.html`); test/ui-render.py reads it here.
 

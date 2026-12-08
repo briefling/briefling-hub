@@ -2,7 +2,7 @@
 import type { BridgeRelease } from './plugin.ts';
 
 export const BRIDGE_RELEASE: BridgeRelease = {
-  version: '0.3.75',
-  commit: '26ded6d18be8c49b29bae79c02bee02ca590b282',
-  released: '2026-12-02',
+  version: '0.3.78',
+  commit: '1ce6e55d4ea435875db7c96a896cf7ffa95211a9',
+  released: '2026-12-04',
 };

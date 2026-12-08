@@ -24,6 +24,20 @@ export interface DocInfo { id: string; thread: string; title: string; format: Do
 /** The card in the conversation (`Message.doc`, type 'document'): the document's latest version. */
 export interface DocCard { id: string; title: string; format: DocFormat; version: number; size: number }
 
+// ---------------------------------------------------------------- Documents of a conversation (Dec 2026)
+// `Thread.docs`: every document of the conversation, the latest written first (a new version moves it to the front),
+// so the client's open bar (client/src/openbar.ts) shows them all even when their cards are out of the loaded window.
+// Not activity. Replaced `Thread.lastDoc` (the latest only): a row written before still holds it, read as `docs[0]`.
+/** One document of the bar: its card, the card's message id and when its latest version was written (hub time;
+ *  missing on a pin read from an old `lastDoc`). */
+export interface DocPin extends DocCard { msg: string; at?: number }
+/** Bound of the list: a pin is ~200 bytes sealed, and the thread row must stay far below DynamoDB's 400 KB. */
+export const DOC_PINS_MAX = 100;
+/** The documents of a thread row, old rows included (`lastDoc` only). */
+export const docsOf = (t: { docs?: DocPin[]; lastDoc?: DocPin }): DocPin[] => t.docs ?? (t.lastDoc ? [t.lastDoc] : []);
+/** `pins` with `pin` first (replacing the same document), at most DOC_PINS_MAX. */
+export const withDoc = (pins: DocPin[], pin: DocPin): DocPin[] => [pin, ...pins.filter(x => x.id !== pin.id)].slice(0, DOC_PINS_MAX);
+
 export const docFormat = (x: unknown): DocFormat | null => (DOC_FORMATS as readonly unknown[]).includes(x) ? x as DocFormat : null;
 
 /** The title as stored: one line, control characters dropped, spaces folded, trimmed; null = empty or too long. */

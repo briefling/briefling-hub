@@ -44,7 +44,7 @@ export function bubbleAt(bell: { left: number; width: number; bottom: number }, 
   return { x, y: bell.bottom + 10, ax: Math.max(14, Math.min(cx - x, popW - 14)) };
 }
 /** Badge of each reason: icon and colour (style.css .nh-k-<kind>). */
-const KIND_ICON: Record<NotifKind, string> = { turn: 'you', approve: 'check', lost: 'wait', msg: 'messageCircle', radar: 'radar', memory: 'memory', reminder: 'reminder', invite: 'mail' };
+const KIND_ICON: Record<NotifKind, string> = { turn: 'you', approve: 'check', lost: 'wait', msg: 'messageCircle', radar: 'radar', memory: 'memory', reminder: 'reminder', invite: 'mail', pilot: 'shield' };
 
 /** One row of the menu: the latest notification of its group, the ids of all of them, read when all are. */
 export interface NotifGroup { item: NotifItem; ids: string[]; unread: string[] }
@@ -115,6 +115,7 @@ export function notifMenuModule(kit: Kit, o: NotifMenuOpts) {
   function title(i: NotifItem): string {
     if (i.kind === 'memory') return tn('nh_mem_title', i.n ?? 0);
     if (i.kind === 'invite') return t('nh_invite_title', { space: i.title });
+    if (i.kind === 'pilot') return t('notif_pilot_title');
     return i.title;
   }
   /** Author's avatar with the reason's badge, or the reason's icon alone when nobody wrote it. */
@@ -129,7 +130,7 @@ export function notifMenuModule(kit: Kit, o: NotifMenuOpts) {
       onclick: () => { markRead(g.unread); open = false; o.open(notifTarget(i)); } },
       lead(i),
       h('span', { class: 'nh-tx' }, h('span', { class: 'nh-t' }, title(i)),
-        h('span', { class: 'nh-s' }, `${i.kind === 'invite' ? '' : `${kit.spaceName(i.space)} · `}${reason(i)} · ${kit.ago(i.at)}`)),
+        h('span', { class: 'nh-s' }, `${i.kind === 'invite' || i.kind === 'pilot' ? '' : `${kit.spaceName(i.space)} · `}${reason(i)} · ${kit.ago(i.at)}`)),
       g.ids.length > 1 ? h('span', { class: 'nh-x', 'aria-label': tn('nh_times', g.ids.length) }, `×${g.ids.length}`) : null,
       unread ? h('span', { class: 'nh-u', 'aria-label': t('nh_unread') }) : null);
   }

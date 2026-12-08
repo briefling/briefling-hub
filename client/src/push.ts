@@ -102,7 +102,7 @@ export const focusedOn = (clients: readonly { focused: boolean; visibilityState:
 const hashOf = (url: string) => { try { return new URL(url).hash } catch { return '' } };
 
 /** Decrypted push data -> the notification, null if it is not ours (shape checked: data from the network). */
-export function notificationOf(data: unknown): { title: string; body: string; tag: string; url: string; thread: string; space: string; msg?: string; view?: 'memory' | 'radar' | 'reminders'; badge?: number } | null {
+export function notificationOf(data: unknown): { title: string; body: string; tag: string; url: string; thread: string; space: string; msg?: string; view?: 'memory' | 'radar' | 'reminders' | 'pilots'; badge?: number } | null {
   const p = data as PushPayload | null;
   const str = (x: unknown, max: number): x is string => typeof x === 'string' && x.length > 0 && x.length <= max;
   if (!p || typeof p !== 'object' || !str(p.title, 200) || !str(p.body, 300) || !str(p.space, 64)) return null;
@@ -112,6 +112,8 @@ export function notificationOf(data: unknown): { title: string; body: string; ta
   if (p.view === 'memory') return { title: p.title, body: p.body, tag: `memory:${p.space}`, thread: '', space: p.space, view: 'memory', url: `/#/${encodeURIComponent(p.space)}/memory`, ...badge };
   // Strong Radar signal: opens the space's Radar view; one per space, the newer replaces the older.
   if (p.view === 'radar') return { title: p.title, body: p.body, tag: `radar:${p.space}`, thread: '', space: p.space, view: 'radar', url: `/#/${encodeURIComponent(p.space)}/radar`, ...badge };
+  // New pilot request (global admins): opens Platform › Requests; one at a time, the newer replaces the older.
+  if (p.view === 'pilots') return { title: p.title, body: p.body, tag: 'pilots', thread: '', space: p.space, view: 'pilots', url: '/#/platform', ...badge };
   // A reminder due: opens the space's Reminders view; one notification per reminder title (two due at once both show).
   // With its source conversation (`thread`, `msg`: the card), it opens that conversation on the card instead.
   if (p.view === 'reminders' && !str(p.thread, 64)) return { title: p.title, body: p.body, tag: `reminders:${p.space}:${p.title}`, thread: '', space: p.space, view: 'reminders', url: `/#/${encodeURIComponent(p.space)}/reminders`, ...badge };

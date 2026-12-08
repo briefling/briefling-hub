@@ -28,7 +28,7 @@ export function quotaOf(s: string): { spaces?: number } | null {
   return /^\d{1,4}$/.test(v) ? { spaces: Number(v) } : null;
 }
 
-export function platformModule(k: UiKit, d: { pilots: { el(q: string, bar: (shown: number, total: number) => HTMLElement): HTMLElement | null; reset(): void }; go(tab: PfTab, item?: string): void }) {
+export function platformModule(k: UiKit, d: { pilots: { el(q: string, bar: (shown: number, total: number) => HTMLElement): HTMLElement | null; reset(): void }; pending(): number; go(tab: PfTab, item?: string): void }) {
   const { h, t, render, request } = k;
   let data: { accounts: PlatformAccount[]; spaces: PlatformSpace[] } | null = null, loading = false, busy: string | null = null;
   let msg: { err: boolean; text: string } | null = null;
@@ -216,7 +216,9 @@ export function platformModule(k: UiKit, d: { pilots: { el(q: string, bar: (show
       h('header', {}, k.menuBtn(), h('div', {}, h('h2', {}, k.withIcon('shield', t('platform'), 18)), h('p', {}, t('platform_sub')))),
       h('nav', { class: 'sp-tabs', role: 'tablist', 'aria-label': t('platform') },
         ...PF_TABS.map(x => h('button', { class: `sp-tab ${x === tab ? 'on' : ''}`, type: 'button', role: 'tab', 'aria-selected': String(x === tab), 'data-k': `pf-tab-${x}`,
-          onclick: () => { msg = null; d.go(x) } }, t(`pf_tab_${x}`)))),
+          onclick: () => { msg = null; d.go(x) } }, t(`pf_tab_${x}`),
+          // Requests to qualify (a new one rings the admins, hub/src/pilotadmin.ts): counted like the sidebar's entry.
+          x === 'requests' && d.pending() > 0 ? h('b', { class: 'sp-tab-n', 'data-k': 'pf-pending', title: t('pilot_to_qualify') }, String(d.pending())) : null))),
       h('div', { class: 'scroll', role: 'tabpanel' },
         extra, body ?? h('div', { class: 'blank' }, t('ex_loading')),
         tab !== 'requests' && msg ? h('div', { class: msg.err ? 'sp-err' : 'sp-hint', role: 'status', 'data-k': 'pf-msg' }, msg.text) : null));

@@ -2,9 +2,15 @@
 // (hub/src/pilot.ts) listed in the app, and « Accept » = the account is created (Cognito invitation mail) or found by
 // its e-mail, then validated (hub/src/accounts.ts), so it may create its own spaces. Global admins only: the list holds
 // names and e-mail addresses. Never a space's content. A module without on/off, plugged in through hub/src/modules.ts.
-import type { HubFrame, PilotRequest, Principal } from '../../protocol/frames.ts';
+// A new sign-up (hub/src/pilot.ts) rings every global admin: push « new pilot request » and a row in the bell's
+// history, opening Platform › Requests; neither says who asked (lock screen, logs).
+import type { HubFrame, PilotRequest, PushPayload, Principal } from '../../protocol/frames.ts';
+import { PILOT_SPACE } from '../../protocol/notiflog.ts';
+import { translate } from '../../client/src/i18n.ts';
 import { setValidated } from './accounts.ts';
 import type { PilotItem } from './pilot.ts';
+import { badgeCounter, pushTopic, type PushDeps, type PushOut } from './push.ts';
+import { logNotif } from './notiflog.ts';
 import { need, str, type Deps } from './router.ts';
 import type { HubModule } from './modules.ts';
 
@@ -34,8 +40,37 @@ async function accept(deps: Deps, who: Principal, pid: string): Promise<'invited
   return created ? 'invited' : 'existing';
 }
 
+/** Push of a new request: fixed words, never its name, company nor e-mail; opens Platform › Requests. */
+export const pilotPushPayload = (lang: 'en' | 'fr', badge?: number): PushPayload =>
+  ({ title: translate(lang, 'notif_pilot_title'), body: translate(lang, 'notif_pilot_body'), space: PILOT_SPACE, view: 'pilots', ...(badge === undefined ? {} : { badge }) });
+
+/** Push job of a new sign-up (queued by handlers/pilot.ts): its id only. */
+export interface PilotPushJob { pilot: string }
+
+/** To every global admin (read now, devices or not for the history): one row in the bell, one push per device. */
+async function sendPilotPush(deps: PushDeps, job: PilotPushJob): Promise<PushOut> {
+  const out: PushOut = { sent: 0, gone: 0, failed: 0 };
+  const admins = [...new Set(await deps.store.listAdmins())];
+  if (!admins.length) return { ...out, skipped: 'no_admin' };
+  await logNotif(deps.store, admins, (deps.now ?? Date.now)(), `pilot:${job.pilot}`, { kind: 'pilot', space: PILOT_SPACE, ref: job.pilot });
+  const badgeOf = badgeCounter(deps.store);
+  for (const admin of admins) {
+    const subs = await deps.store.listPushes(admin);
+    const badge = subs.length ? await badgeOf(admin) : undefined;
+    for (const sub of subs) {
+      let status = 0;
+      try { status = await deps.send(sub, JSON.stringify(pilotPushPayload(sub.lang, badge)), pushTopic('pilots')) } catch { status = 0 }
+      if (status >= 200 && status < 300) out.sent++;
+      else if (status === 404 || status === 410) { out.gone++; await deps.store.deletePush(admin, sub.id); }
+      else out.failed++;
+    }
+  }
+  return out;
+}
+
 export const pilotAdmin: HubModule = {
   prefix: 'pilots',
+  push: { owns: (j: any) => !!j && typeof j.pilot === 'string' && Object.keys(j).length === 1, label: () => 'pilot', send: sendPilotPush },
   async human(deps: Deps, who: Principal, f: any, reply: Reply) {
     need(str(f.client_id, 64));
     need(await deps.store.isAdmin(who.id), 'forbidden');

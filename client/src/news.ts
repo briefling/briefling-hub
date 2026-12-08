@@ -20,7 +20,7 @@ export function cmpVersion(a: string, b: string): number {
 /**
  * docs/news.md to releases, newest first. Format: `## x.y.z` (optionally `· YYYY-MM-DD`), then items
  * `### Titre FR | English title` followed by `fr:` and `en:` lines (a line that starts with neither continues the
- * previous one). HTML comments and the `#` heading are ignored. Throws on anything else, so a broken entry fails the
+ * previous one). HTML comments and the `#` heading are ignored. Throws on anything else (a literal `{…}` token too), so a broken entry fails the
  * build instead of shipping half a release.
  */
 export function parseNews(md: string): NewsRelease[] {
@@ -30,6 +30,8 @@ export function parseNews(md: string): NewsRelease[] {
   const close = () => {
     if (!item) return;
     if (!item.text.fr || !item.text.en) throw new Error(`docs/news.md:${item.line}: « ${item.title.fr} » needs a fr: and an en: line`);
+    const token = [item.title.fr, item.title.en, item.text.fr, item.text.en].join('\n').match(/\{[^{}\n]*\}/);
+    if (token) throw new Error(`docs/news.md:${item.line}: « ${item.title.fr} » has a literal ${token[0]}: write the character itself (e.g. U+00A0, not {NB})`);
     out[out.length - 1].items.push({ title: item.title, text: item.text });
     item = null; last = null;
   };

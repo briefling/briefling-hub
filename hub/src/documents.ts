@@ -8,8 +8,8 @@
 // space, like `history`). Size and format are checked here, never trusted from the plugin. Plugged in through
 // hub/src/modules.ts, no on/off.
 import type { HubFrame, Message, Principal } from '../../protocol/frames.ts';
-import { DOC_MAX_VERSIONS, docFits, docFormat, docSize, docTitle, type DocCard, type DocInfo, type DocVersion } from '../../protocol/documents.ts';
-import { Refused, agentsOf, broadcast, id, inTurn, memberSpace, need, str, type Deps, type StoredThread } from './router.ts';
+import { DOC_MAX_VERSIONS, docFits, docFormat, docSize, docTitle, docsOf, withDoc, type DocCard, type DocInfo, type DocPin, type DocVersion } from '../../protocol/documents.ts';
+import { Refused, agentsOf, broadcast, id, inTurn, memberSpace, mutateThread, need, publicThread, str, type Deps, type StoredThread } from './router.ts';
 import type { HubModule } from './modules.ts';
 
 type Reply = (f: HubFrame) => Promise<boolean>;
@@ -52,6 +52,10 @@ async function showCard(deps: Deps, space: string, r: DocRecord) {
   const res = await deps.store.upsertMessage(next);
   // `old`, not `res.created`: DynamoDB's upsert says created whenever `at` is kept, which an update in place does.
   if (res) await broadcast(deps, space, { v: 2, type: 'event', event: old ? 'message.updated' : 'message.created', data: res.message });
+  // The conversation's open bar (`Thread.docs`): this document first, an old row's `lastDoc` folded in; not activity.
+  const pin: DocPin = { ...c, msg: r.msg, at: r.versions.at(-1)!.at };
+  const t = await mutateThread(deps, r.thread, { type: 'noop' }, undefined, undefined, x => { const { lastDoc: _, ...rest } = x; return { ...rest, docs: withDoc(docsOf(x), pin) }; }, false);
+  await broadcast(deps, t.space, { v: 2, type: 'event', event: 'thread.upserted', data: publicThread(t) }, t);
 }
 
 /** Agent `doc.write`: a new document, or a new version of one of this conversation (conditional on its version, 3 tries). */

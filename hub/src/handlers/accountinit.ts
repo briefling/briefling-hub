@@ -4,7 +4,9 @@
 import { SSMClient, GetParameterCommand } from '@aws-sdk/client-ssm';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { store, users, KEY_CACHE_MS } from '../aws.ts';
+import { store, users, newId, makeSenderFromEndpoint, KEY_CACHE_MS } from '../aws.ts';
+import { onboard } from '../onboard.ts';
+import type { Deps } from '../router.ts';
 import { setValidated } from '../accounts.ts';
 import { handleAccountInit, TOKEN_HEADER, type AccountInitDeps } from '../accountinit.ts';
 
@@ -36,6 +38,9 @@ const deps: AccountInitDeps = {
   },
   users: users!,
   validate: account => setValidated({ store }, account, true),
+  // The space and the agent link go through the router as that account (hub/src/onboard.ts): the WebSocket sender
+  // tells its other open tabs (`space.updated`), the store seals like the Message Lambda's.
+  onboard: (account, input) => onboard({ store, users, sender: makeSenderFromEndpoint(process.env.WS_ENDPOINT!), now: () => Date.now(), newId } as Deps, account, input),
 };
 
 type UrlEvent = { body?: string; isBase64Encoded?: boolean; headers?: Record<string, string>; requestContext: { http: { method: string } } };

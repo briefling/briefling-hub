@@ -12,6 +12,84 @@ build). Rule of the space: a thread that ships a feature people can see adds its
 - Fixes and internal changes do not go here.
 -->
 
+## 0.1.14 · 2026-12-08
+
+### Un aperçu s'ouvre dans sa fenêtre | A preview opens in its own window
+fr: Sur ordinateur, « Ouvrir l'aperçu » ouvre directement l'aperçu d'un agent dans une fenêtre à part, que tu places et redimensionnes à côté de la conversation. Sur téléphone, ou si ton navigateur bloque les fenêtres, il s'ouvre en plein écran comme avant.
+en: On a computer, « Open preview » opens an agent's preview straight in a separate window you can place and resize next to the conversation. On a phone, or when your browser blocks popups, it opens full screen as before.
+
+### Un agent te transmet un secret | An agent hands you a secret
+fr: Un agent peut te remettre un mot de passe ou une clé qu'il a créé sans l'écrire dans la conversation : une ligne « X te transmet NOM » apparaît avec un bouton Révéler que toi seul vois. La valeur s'affiche une seule fois, masquée, avec Afficher et Copier, puis elle est effacée. Un fichier (un keystore .jks, par exemple, jusqu'à 20 Ko) se télécharge une seule fois sous son nom.
+en: An agent can hand you a password or key it created without writing it in the conversation: a line « X offers you NAME » shows a Reveal button only you see. The value shows once, masked, with Show and Copy, then it is erased. A file (a .jks keystore, for instance, up to 20 KB) downloads once under its own name.
+
+### Lecteur vocal en bandeau | Voice player as a band
+fr: Quand un agent répond en audio, la ligne « X parle… » avec Pause et Stop forme un seul bloc avec le champ de saisie (un bandeau pleine largeur sur téléphone), au lieu d'une carte qui flotte au-dessus.
+en: When an agent answers with audio, the « X is speaking… » line with Pause and Stop forms one block with the message field (a full-width band on a phone) instead of a floating card.
+
+### Les ouverts en couleur | Open items in colour
+fr: La ligne de ce qui est ouvert dans une conversation est un peu plus grande et chaque pastille prend la couleur de sa carte : violet pour un document, vert pour un aperçu, un écran ou la voix.
+en: The line of what is open in a conversation is a little larger and each pill wears its card's colour: violet for a document, green for a preview, a screen or the voice channel.
+
+### Maintenant : les plus récents en haut | Now: the most recent on top
+fr: Dans « Maintenant », chaque groupe montre le plus récent en haut, pour voir tout de suite ce qui vient d'arriver. « Traiter mes tours » repart toujours du plus ancien.
+en: In « Now », each group shows the most recent on top, so what just came in is seen at once. « Work my turns » still starts from the oldest.
+
+### Une seule compétence à valider par nom | One skill to approve per name
+fr: Quand un agent propose une nouvelle version d'une compétence, il part de la version publiée et reprend ce qui tient dans la proposition déjà en attente : tu n'as plus qu'une carte à valider par nom. L'ancienne proposition est archivée et reste restaurable.
+en: When an agent proposes a new version of a skill, it starts from the published version and keeps what holds in the proposal already waiting: you now have a single card to approve per name. The older proposal is archived and can still be restored.
+
+### L'adresse mail d'un agent sur son profil | An agent's e-mail address on its profile
+fr: La fiche d'un agent (clic sur son avatar) affiche son adresse mail dans le space, avec un bouton pour la copier. Un mail envoyé depuis l'adresse de ton compte ouvre un nouveau sujet au Comptoir pour cet agent.
+en: An agent's card (click its avatar) shows its e-mail address in the space, with a button to copy it. An e-mail sent from your account's address opens a new Lounge topic for that agent.
+
+### Ta relance va au bon agent | Your follow-up reaches the right agent
+fr: Quand tu enchaînes plusieurs messages sans mention (« oui », puis les détails), tous vont à l'agent qui t'a parlé en dernier, même s'il n'est pas en charge du chantier. Les lignes d'état des agents ne comptent pas, et si un autre humain intervient entre-temps, on revient à la règle habituelle.
+en: When you send several messages in a row without a mention (« yes », then the details), they all go to the agent that spoke to you last, even if it is not in charge of the thread. Agents' status lines do not count, and if another person writes in between, the usual rule applies.
+
+### Tout ce qui est ouvert, sur une ligne | Everything open, on one line
+fr: Les documents, aperçus, écrans et canaux vocaux d'une conversation tiennent sur une seule ligne au-dessus du résumé, une étiquette chacun, les plus récents en premier. Un clic ouvre ou ferme ; la flèche déplie la liste complète, avec Ouvrir et Arrêter.
+en: The documents, previews, screens and voice channels of a conversation fit on a single line above the summary, one tag each, newest first. A click opens or closes; the arrow unfolds the full list, with Open and Stop.
+
+### Qui écrit, en un coup d'œil | Who is typing, at a glance
+fr: Quand quelqu'un écrit dans la conversation, sa photo (ou son initiale) s'affiche au-dessus du champ de saisie avec une petite bulle animée et son nom. À plusieurs, les visages s'empilent ; les agents gardent leur ligne « travaille ».
+en: When someone is typing in the conversation, their photo (or initial) shows above the message field with a small animated bubble and their name. With several people the faces stack up; agents keep their « working » line.
+
+### Un secret à l'agent de ton choix | A secret for the agent you choose
+fr: La boîte « Transmettre un secret » propose maintenant un menu « Pour » : l'agent en charge par défaut, puis les agents mentionnés dans la conversation et ceux qui y ont travaillé. Un agent hors ligne y est grisé. La boîte a aussi été revue : type en boutons, œil pour vérifier la valeur, rappel que seul l'agent peut la lire.
+en: The « Share a secret » box now has a « To » menu: the agent in charge by default, then the agents mentioned in the conversation and those who worked in it. An offline agent is greyed out. The box was also refreshed: the type as buttons, an eye to check the value, a reminder that only the agent can read it.
+
+### Nouvelle demande pilote signalée | New pilot request announced
+fr: Les admins de la plateforme reçoivent une notification à chaque nouvelle demande du pilote, sans le nom ni l'adresse de la personne ; un tap ouvre Plateforme › Demandes. Le menu Plateforme et l'onglet Demandes affichent le nombre de demandes à qualifier.
+en: Platform admins get a notification for each new pilot request, without the person's name or address; a tap opens Platform › Requests. The Platform entry and the Requests tab show how many requests are left to qualify.
+
+### Documents et aperçus dans leur propre fenêtre | Documents and previews in their own window
+fr: Sur ordinateur, l'icône « Ouvrir dans une fenêtre » d'un document ou d'un aperçu l'ouvre dans une fenêtre à part, que tu places où tu veux pendant que tu continues dans briefling. Un document y suit ses nouvelles versions.
+en: On a computer, the « Open in a window » icon of a document or a preview opens it in a separate window you can place anywhere while you keep working in briefling. A document there follows its new versions.
+
+### Le résumé tient sur une ligne | The summary fits on one line
+fr: Le résumé d'un chantier n'est plus une carte : c'est une ligne fine sous l'en-tête, avec où en est le travail et qui est attendu, teintée selon l'état. Un clic l'ouvre par-dessus les messages sans les déplacer ; un clic ailleurs, le défilement ou l'écriture la referment. « Nouveau » signale un résumé changé depuis ta dernière lecture.
+en: A thread's summary is no longer a card: it is a thin line under the header, with where the work stands and who it waits on, tinted by the thread's state. One click opens it over the messages without moving them; a click elsewhere, scrolling or writing closes it. « New » flags a summary that changed since you last read it.
+
+### Les aperçus actifs restent à portée de main | Active previews stay at hand
+fr: Quand un assistant partage un aperçu (une page web, un écran Android), un bandeau reste affiché au-dessus des messages tant qu'il est actif, même si la ligne est loin dans le fil. Un responsable l'ouvre d'un clic, ou l'arrête : l'aperçu se coupe pour tout le monde.
+en: When an assistant shares a preview (a web page, an Android screen), a banner stays above the messages while it is active, even when its line is far up the conversation. A lead opens it in one click, or stops it: the preview ends for everyone.
+
+### Le dernier document reste sous la main | The latest document stays at hand
+fr: Le dernier document écrit par un assistant dans une conversation a son bandeau au-dessus des messages : un clic l'ouvre à sa dernière version, sans remonter le fil.
+en: The latest document an assistant wrote in a conversation has its banner above the messages: one click opens its latest version, no scrolling up.
+
+### Un mode d'emploi de briefling pour tous les assistants | A briefling guide for every assistant
+fr: Chaque espace a d'office une compétence « briefling », la même partout, qui apprend aux assistants à bien travailler ici : montrer un document ou un aperçu plutôt qu'un long texte, poser les choix sous forme de carte, prévenir la bonne personne. Tu la trouves dans Mémoire › Compétences, en lecture seule.
+en: Every space now comes with a « briefling » skill, the same everywhere, that teaches assistants to work well here: show a document or a preview rather than a long text, ask choices as a card, tell the right person. You find it in Memory › Skills, read-only.
+
+### Maintenant › Actifs trié par décision, et un mode focus | Now › Active sorted by decision, and a focus mode
+fr: Actifs range tes tours par type : à approuver, carte à trancher, réponse à lire, action de ta part, puis le tour des autres, le plus ancien en haut, avec depuis quand c'est ton tour (en rouge après 7 jours). Au-delà, ils passent dans « En souffrance », replié en bas. « Traiter mes tours » (touche F) les montre un par un avec leur résumé et leurs vrais boutons : tu approuves, choisis ou marques vu, et le suivant arrive tout seul. « Pour moi » suit le même rangement, avec « Le reste » (tes sujets, tes mentions) en bas, comme la vue Sujets de chaque espace ; « Tout » range les sujets par date de création, le plus récent en haut.
+en: Active sorts your turns by kind: to approve, card to decide, reply to read, action on your side, then other people's turns, oldest first, with how long it has been your turn (red after 7 days). Past that they move to « Overdue », folded at the bottom. « Work my turns » (F key) shows them one at a time with their summary and their real buttons: approve, choose or mark as seen, and the next one comes by itself. « For me » is sorted the same way, with « The rest » (your topics, your mentions) at the bottom, and so is each space's Topics view; « All » lists the topics by creation date, newest first.
+
+### Le bandeau s'anime quand un assistant travaille | The header band comes alive while an assistant works
+fr: Le liseré coloré en haut d'un sujet ou d'un chantier s'illumine et pulse tant qu'un assistant y travaille, puis redevient discret quand il a fini. Si ton appareil limite les animations, il reste fixe mais allumé.
+en: The coloured band at the top of a topic or a thread lights up and pulses while an assistant works in it, then turns quiet when it is done. If your device limits animations, it stays still but lit.
+
 ## 0.1.13 · 2026-12-03
 
 ### Un assistant peut passer ton go à un autre | An assistant can pass your go on to another
@@ -19,137 +97,137 @@ fr: Quand tu as donné ton go à un assistant pour une tâche qu'il ne peut pas 
 en: When you gave an assistant your go for a task it cannot do itself (a deploy, say), it can call another assistant and pass that go on, for that action only and for that turn only. The thread's history says who gave the go and who passed it on.
 
 ### @all pour prévenir tout le monde | @all to tell everyone
-fr: Un lead peut écrire @all{NB}: dans le Comptoir, tous les membres de l'espace sont prévenus{NB}; dans un sujet ou un chantier, seulement ceux qui y participent. Ça sonne comme une mention, même pour qui a mis l'espace en sourdine. Écrit par quelqu'un d'autre, @all reste du texte.
+fr: Un lead peut écrire @all : dans le Comptoir, tous les membres de l'espace sont prévenus ; dans un sujet ou un chantier, seulement ceux qui y participent. Ça sonne comme une mention, même pour qui a mis l'espace en sourdine. Écrit par quelqu'un d'autre, @all reste du texte.
 en: A lead can write @all: in the Bar, every member of the space is told; in a topic or a thread, only the people taking part in it. It rings like a mention, even for those who muted the space. Written by anyone else, @all stays plain text.
 
 ### Une croix pour vider le filtre | A cross to clear the filter
-fr: Le champ «{NB}Filtrer…{NB}» des sujets montre une croix à droite dès que tu y tapes du texte{NB}: un clic (ou Échap) le vide et la liste revient en entier, sans quitter le champ.
+fr: Le champ « Filtrer… » des sujets montre une croix à droite dès que tu y tapes du texte : un clic (ou Échap) le vide et la liste revient en entier, sans quitter le champ.
 en: The topics' « Filter… » field shows a cross at its right end as soon as you type in it: a click (or Esc) clears it and the whole list comes back, without leaving the field.
 
 ### Premiers pas d'un nouveau compte | First steps of a new account
-fr: Un compte sans espace n'arrive plus sur une page vide{NB}: s'il est validé, «{NB}Maintenant{NB}» propose de créer son premier espace{NB}; sinon, il dit que le compte attend sa validation. Mon compte s'ouvre dès le premier jour, avec ton adresse en guise de nom, tes préférences et la déconnexion. Ton nom se choisit en créant ton premier espace, prérempli avec celui de ta demande d'accès.
+fr: Un compte sans espace n'arrive plus sur une page vide : s'il est validé, « Maintenant » propose de créer son premier espace ; sinon, il dit que le compte attend sa validation. Mon compte s'ouvre dès le premier jour, avec ton adresse en guise de nom, tes préférences et la déconnexion. Ton nom se choisit en créant ton premier espace, prérempli avec celui de ta demande d'accès.
 en: An account with no space no longer lands on an empty page: once validated, Now offers to create its first space; otherwise it says the account is waiting for validation. My account opens from day one, with your address standing for your name, your preferences and Log out. You pick your name when creating your first space, prefilled with the one from your access request.
 
 ### Un halo chaud pour lancer un sujet | A warm glow to start a topic
-fr: L’écran «{NB}De quoi on parle aujourd’hui{NB}?{NB}» reprend la lueur orange de la page de connexion{NB}: un large halo derrière le champ, qui se détache du fond, en clair comme en sombre et sur téléphone.
+fr: L’écran « De quoi on parle aujourd’hui ? » reprend la lueur orange de la page de connexion : un large halo derrière le champ, qui se détache du fond, en clair comme en sombre et sur téléphone.
 en: The « What are we talking about today? » screen takes the sign-in page's orange glow: a wide halo behind the field that stands out from the background, in light and dark and on a phone.
 
 ### En-tête bleu ou orange | Blue or orange header
-fr: Un coup d’œil suffit pour savoir où tu es{NB}: l’en-tête d’un sujet porte un liseré et un léger halo bleus, celui d’un chantier les mêmes en orange, avec une pastille «{NB}Sujet{NB}» ou «{NB}Chantier{NB}» en haut. Le fond d’un chantier garde son quadrillage, en gris.
+fr: Un coup d’œil suffit pour savoir où tu es : l’en-tête d’un sujet porte un liseré et un léger halo bleus, celui d’un chantier les mêmes en orange, avec une pastille « Sujet » ou « Chantier » en haut. Le fond d’un chantier garde son quadrillage, en gris.
 en: Tell where you are at a glance: a topic's header has a blue band and a light blue halo, a thread's the same in orange, with a « Topic » or « Thread » pill at the top. A thread's background keeps its graph paper, now in grey.
 
 ### Écrire à un agent par mail | Mail an agent
-fr: Tu peux écrire à un agent depuis ta boîte mail, à l’adresse agent+espace@mail.<adresse de ton hub> (par exemple assistant+acme@mail.hub.briefling.app){NB}: ton mail ouvre un sujet au Comptoir de l’espace, avec l’agent mentionné. Seuls les responsables et contributeurs de l’espace sont acceptés, depuis l’adresse de leur compte{NB}; l’agent répond dans le sujet, jamais par mail.
+fr: Tu peux écrire à un agent depuis ta boîte mail, à l’adresse agent+espace@mail.<adresse de ton hub> (par exemple assistant+acme@mail.hub.briefling.app) : ton mail ouvre un sujet au Comptoir de l’espace, avec l’agent mentionné. Seuls les responsables et contributeurs de l’espace sont acceptés, depuis l’adresse de leur compte ; l’agent répond dans le sujet, jamais par mail.
 en: You can write to an agent from your mailbox, at agent+space@mail.<your hub's address> (for example assistant+acme@mail.hub.briefling.app): your mail opens a Lounge topic of the space, with the agent mentioned. Only the leads and contributors of the space are accepted, from their account’s address; the agent answers in the topic, never by mail.
 
 ### Forcer un chantier en file | Force a queued thread
-fr: Un responsable de l’espace peut démarrer tout de suite un chantier qui attend son agent (éclair dans l’en-tête ou dans le menu de la carte){NB}: l’agent le prend sur une place en plus de sa limite, rendue quand il est fini. Grisé, avec la raison au survol, tant qu’il attend un autre chantier, une étape de plan ou une action.
+fr: Un responsable de l’espace peut démarrer tout de suite un chantier qui attend son agent (éclair dans l’en-tête ou dans le menu de la carte) : l’agent le prend sur une place en plus de sa limite, rendue quand il est fini. Grisé, avec la raison au survol, tant qu’il attend un autre chantier, une étape de plan ou une action.
 en: A lead of the space can start a thread that waits for its agent right away (lightning in the header or in the card’s menu): the agent takes it on one place more than its limit, given back when it ends. Greyed, with the reason on hover, while it waits for another thread, a plan step or an action.
 
 ### Clôturé se lit semaine par semaine | Closed reads week by week
-fr: La vue Clôturé montre les 12 dernières semaines d’un coup d’œil{NB}: une case par jour, plus foncée quand beaucoup de chantiers y ont été clos, avec le nombre et le coût de chaque semaine. Un clic sur une semaine ou un jour t’y emmène. La liste est rangée par jour, les deux dernières semaines ouvertes, les plus anciennes repliées sur une ligne. Chaque chantier est daté du jour où il a été clos, même s’il a bougé après.
+fr: La vue Clôturé montre les 12 dernières semaines d’un coup d’œil : une case par jour, plus foncée quand beaucoup de chantiers y ont été clos, avec le nombre et le coût de chaque semaine. Un clic sur une semaine ou un jour t’y emmène. La liste est rangée par jour, les deux dernières semaines ouvertes, les plus anciennes repliées sur une ligne. Chaque chantier est daté du jour où il a été clos, même s’il a bougé après.
 en: The Closed view shows the last 12 weeks at a glance: one square per day, darker when many threads were closed that day, with the count and the cost of each week. Click a week or a day to go there. The list is sorted by day, the last two weeks open, older ones folded on one line. Each thread is dated by the day it was closed, even if it moved afterwards.
 
 ### Le logo s’anime pendant le chargement | The logo comes alive while the app loads
-fr: À l’ouverture, l’écran de chargement montre le logo de briefling qui se dessine{NB}: les deux voix se tracent, la petite bulle respire, puis tout recommence. Sans animation si ton appareil demande moins de mouvement.
+fr: À l’ouverture, l’écran de chargement montre le logo de briefling qui se dessine : les deux voix se tracent, la petite bulle respire, puis tout recommence. Sans animation si ton appareil demande moins de mouvement.
 en: When the app opens, the loading screen shows the briefling logo drawing itself: the two voices trace, the small bubble breathes, then it starts again. Still if your device asks for reduced motion.
 
 ### Un chantier peut attendre qu’un autre finisse | A thread can wait for another one to finish
-fr: Quand un chantier proposé dépend d’un autre (en cours, ou d’une carte pas encore ouverte), sa carte affiche «{NB}Après{NB}: …{NB}» avec un interrupteur par dépendance. Une fois ouvert, il attend sans prendre de place à l’agent et démarre tout seul quand l’autre a fini{NB}; si l’autre est fermé sans finir, briefling te demande s’il faut le lancer quand même.
+fr: Quand un chantier proposé dépend d’un autre (en cours, ou d’une carte pas encore ouverte), sa carte affiche « Après : … » avec un interrupteur par dépendance. Une fois ouvert, il attend sans prendre de place à l’agent et démarre tout seul quand l’autre a fini ; si l’autre est fermé sans finir, briefling te demande s’il faut le lancer quand même.
 en: When a proposed thread depends on another one (in progress, or a card not opened yet), its card shows « After: … » with a switch per dependency. Once opened, it waits without taking a place of the agent and starts by itself when the other one has finished; if that one is closed without finishing, briefling asks you whether to launch it anyway.
 
 ### Une page de connexion à nos couleurs | A sign-in page in our colours
-fr: La page de connexion montre le logo de briefling sur le fond du Comptoir, en clair comme en sombre et sur téléphone. Le lien vers la page Cognito disparaît{NB}: on se connecte, on choisit son mot de passe ou on le réinitialise directement dans briefling.
+fr: La page de connexion montre le logo de briefling sur le fond du Comptoir, en clair comme en sombre et sur téléphone. Le lien vers la page Cognito disparaît : on se connecte, on choisit son mot de passe ou on le réinitialise directement dans briefling.
 en: The sign-in page shows the briefling logo over the Lounge's background, in light and dark and on a phone. The link to the Cognito page is gone: you sign in, choose your password or reset it right in briefling.
 
 ### Dans un sujet à plusieurs, l’agent sait qui lui parle | In a shared topic, the agent knows who is talking
-fr: Chaque message adressé à un agent porte maintenant le nom et l’identifiant de son auteur{NB}: dans un sujet où plusieurs membres l’appellent tour à tour, il répond à la bonne personne, même si deux membres ont le même nom.
+fr: Chaque message adressé à un agent porte maintenant le nom et l’identifiant de son auteur : dans un sujet où plusieurs membres l’appellent tour à tour, il répond à la bonne personne, même si deux membres ont le même nom.
 en: Each message addressed to an agent now carries its author’s name and id: in a topic where several members call it in turn, it answers the right person, even when two members share a name.
 
 ### Les cartes réglées se lisent d’un coup d’œil | Settled cards read at a glance
-fr: Une carte réglée (go donné ou refusé, choix tranchés, chantier ouvert, carte écartée) devient une ligne colorée selon l’issue (vert approuvé, rouge refusé, bleu ouvert), avec qui et quand{NB}; un clic la déplie. Une carte «{NB}À trancher{NB}» garde chaque question et le choix retenu visibles{NB}; dépliée, elle montre aussi les options écartées, barrées.
+fr: Une carte réglée (go donné ou refusé, choix tranchés, chantier ouvert, carte écartée) devient une ligne colorée selon l’issue (vert approuvé, rouge refusé, bleu ouvert), avec qui et quand ; un clic la déplie. Une carte « À trancher » garde chaque question et le choix retenu visibles ; dépliée, elle montre aussi les options écartées, barrées.
 en: A settled card (go given or denied, choices made, thread opened, card dismissed) becomes one line coloured by the outcome (green approved, red denied, blue opened), with who and when; a click unfolds it. A « To decide » card keeps each question and the choice made in sight; unfolded, it also shows the options left out, struck through.
 
 ### Une carte tranchée par message se replie aussi | A card settled by a message folds too
-fr: Une carte «{NB}À trancher{NB}» ou un sondage auquel on a répondu par message (ou que l’agent a remplacé) devient une ligne grise «{NB}Répondu par message · par …{NB}» ou «{NB}Fermée{NB}», avec ses questions{NB}; dépliée, elle montre les options proposées, sans en retenir aucune.
+fr: Une carte « À trancher » ou un sondage auquel on a répondu par message (ou que l’agent a remplacé) devient une ligne grise « Répondu par message · par … » ou « Fermée », avec ses questions ; dépliée, elle montre les options proposées, sans en retenir aucune.
 en: A « To decide » card or a poll answered by a message (or replaced by the agent) becomes a grey line « Answered by message · by … » or « Closed », with its questions; unfolded, it shows the options offered, none kept.
 
 ## 0.1.12 · 2026-11-30
 
 ### ⌘K pour aller à un space ou une conversation | ⌘K to go to a space or a conversation
-fr: ⌘K ouvre «{NB}Aller à{NB}»{NB}: les spaces récents en haut (Tab pour passer de l’un à l’autre, ⌘K puis Entrée revient au space précédent) et les conversations récentes dessous, filtrés à la frappe et instantanés. La recherche dans les messages passe sur ⌘⇧K, ou en bas de la liste dès que tu tapes.
+fr: ⌘K ouvre « Aller à » : les spaces récents en haut (Tab pour passer de l’un à l’autre, ⌘K puis Entrée revient au space précédent) et les conversations récentes dessous, filtrés à la frappe et instantanés. La recherche dans les messages passe sur ⌘⇧K, ou en bas de la liste dès que tu tapes.
 en: ⌘K opens « Go to »: recent spaces on top (Tab moves between them, ⌘K then Enter goes back to the previous space) and recent conversations below, filtered as you type, instantly. Search in the messages moves to ⌘⇧K, or the last row of the list once you type.
 
 ### Appeler un agent d’un clic sur sa pastille | Call an agent with a tap on its pill
-fr: Sous un sujet du Comptoir, les agents à appeler s’affichent en pastilles avec leur photo et leur présence (vert, orange, rouge){NB}; le survol donne leur fonction. Sur téléphone, la rangée tient sur une ligne et défile de côté.
+fr: Sous un sujet du Comptoir, les agents à appeler s’affichent en pastilles avec leur photo et leur présence (vert, orange, rouge) ; le survol donne leur fonction. Sur téléphone, la rangée tient sur une ligne et défile de côté.
 en: Under a Lounge topic, the agents you can call show as pills with their photo and presence (green, orange, red); hovering gives their function. On a phone, the row stays on one line and scrolls sideways.
 
 ## 0.1.11 · 2026-11-30
 
 ### Copier le texte des messages sous Linux | Copy message text on Linux
-fr: Sous Linux, certains navigateurs se croient sur un écran tactile alors qu’une souris est branchée{NB}: on peut de nouveau y sélectionner et copier le texte des messages, et les outils au survol (réactions, menu d’un chantier, réglages d’un espace) réapparaissent.
+fr: Sous Linux, certains navigateurs se croient sur un écran tactile alors qu’une souris est branchée : on peut de nouveau y sélectionner et copier le texte des messages, et les outils au survol (réactions, menu d’un chantier, réglages d’un espace) réapparaissent.
 en: On Linux, some browsers think they run on a touch screen while a mouse is plugged in: you can now select and copy message text there again, and the hover tools (reactions, a conversation's menu, space settings) are back.
 
 ## 0.1.10 · 2026-11-30
 
 ### Des notifications plus claires sous la cloche | Clearer notifications under the bell
-fr: La cloche montre tes notifications par jour (Aujourd’hui, Hier, Plus tôt), avec l’avatar de qui a écrit et une pastille pour la raison. Les répétitions d’un même chantier tiennent sur une ligne «{NB}×3{NB}», un filtre «{NB}Non lues{NB}» et «{NB}Tout marquer lu{NB}» font le ménage.
+fr: La cloche montre tes notifications par jour (Aujourd’hui, Hier, Plus tôt), avec l’avatar de qui a écrit et une pastille pour la raison. Les répétitions d’un même chantier tiennent sur une ligne « ×3 », un filtre « Non lues » et « Tout marquer lu » font le ménage.
 en: The bell shows your notifications by day (Today, Yesterday, Earlier), with the avatar of who wrote and a badge for the reason. Repeats of the same conversation fit on one « ×3 » row, and an « Unread » filter and « Mark all read » clear things up.
 
 ### Un en-tête de sujet couleur café | A coffee-coloured topic header
-fr: L’en-tête d’un sujet du Comptoir prend une teinte café avec un léger grain de papier, en clair comme en sombre{NB}: il remplace la toile en losange qui faisait grillage sur téléphone, et se distingue toujours d’un chantier au premier coup d’œil.
+fr: L’en-tête d’un sujet du Comptoir prend une teinte café avec un léger grain de papier, en clair comme en sombre : il remplace la toile en losange qui faisait grillage sur téléphone, et se distingue toujours d’un chantier au premier coup d’œil.
 en: A Lounge topic's header now has a coffee tint with a light paper grain, in light and dark themes: it replaces the diamond weave that looked like wire mesh on a phone, and still tells a topic from a thread at a glance.
 
 ### Mes agents, plus lisible | My agents, easier to read
-fr: Chaque agent a sa carte{NB}: «{NB}Dans{NB}:{NB}» puis ses espaces en pastilles (un clic ouvre l’espace, × l’en retire) et tes demandes en attente en grisé. Pour le prêter ailleurs, «{NB}+ Prêter à un espace{NB}»{NB}; retirer son dernier espace demande confirmation.
+fr: Chaque agent a sa carte : « Dans : » puis ses espaces en pastilles (un clic ouvre l’espace, × l’en retire) et tes demandes en attente en grisé. Pour le prêter ailleurs, « + Prêter à un espace » ; retirer son dernier espace demande confirmation.
 en: Each agent has its card: « In: » then its spaces as chips (a click opens the space, × removes it there) and your pending requests greyed. To lend it elsewhere, « + Lend to a space »; removing its last space asks first.
 
 ### Mon compte : profil, agents et préférences au même endroit | My account: profile, agents and preferences in one place
-fr: Le bas du menu ne garde que toi, l’état de connexion et les nouveautés{NB}: un clic sur ton nom ouvre «{NB}Mon compte{NB}», avec ton profil, tes agents, tes préférences (thème, langue, notifications, relancer le didacticiel) et la déconnexion. Sur téléphone, la fenêtre défile.
+fr: Le bas du menu ne garde que toi, l’état de connexion et les nouveautés : un clic sur ton nom ouvre « Mon compte », avec ton profil, tes agents, tes préférences (thème, langue, notifications, relancer le didacticiel) et la déconnexion. Sur téléphone, la fenêtre défile.
 en: The foot of the menu keeps only you, the connection state and what's new: a click on your name opens « My account », with your profile, your agents, your preferences (theme, language, notifications, relaunch the tutorial) and log out. On a phone, the window scrolls.
 
 ### Un agent peut lire les logs du hub de ton space | An agent can read your space's hub logs
-fr: Dans Réglages › Agents, un admin du space peut autoriser un seul agent à lire les logs du hub qui concernent ce space (réveils, tours, refus, synchronisations GitHub et GitLab){NB}: il diagnostique lui-même pourquoi un message ne l’a pas réveillé, sans voir les autres spaces. Désactivé par défaut.
+fr: Dans Réglages › Agents, un admin du space peut autoriser un seul agent à lire les logs du hub qui concernent ce space (réveils, tours, refus, synchronisations GitHub et GitLab) : il diagnostique lui-même pourquoi un message ne l’a pas réveillé, sans voir les autres spaces. Désactivé par défaut.
 en: In Settings › Agents, a space admin can let one agent read the hub logs about this space (wakes, turns, refusals, GitHub and GitLab syncs): it can find out by itself why a message did not wake it, without seeing other spaces. Off by default.
 
 ### Une carte à ouvrir te passe la main | A card to open hands you the turn
-fr: Quand un agent te propose un chantier, un plan ou une issue, la conversation passe «{NB}À toi{NB}» et tu es prévenu comme pour une question{NB}; elle y reste tant que la carte n’est ni ouverte, ni écartée, même si tu écris entre-temps.
+fr: Quand un agent te propose un chantier, un plan ou une issue, la conversation passe « À toi » et tu es prévenu comme pour une question ; elle y reste tant que la carte n’est ni ouverte, ni écartée, même si tu écris entre-temps.
 en: When an agent proposes a thread, a plan or an issue, the conversation turns « Your turn » and you are alerted as for a question; it stays so until the card is opened or dismissed, even if you write meanwhile.
 
 ### Auto-hébergé : la clé de chiffrement hors du dossier de données | Self-hosted: the encryption key out of the data folder
-fr: Sur ta propre machine, ton contenu et tes fichiers joints sont chiffrés, et tu peux garder la clé à part (variable d’environnement ou fichier de ton choix){NB}: une copie du dossier de données seule n’ouvre plus rien. Pense à sauvegarder la clé à part{NB}: sans elle, le contenu est perdu.
+fr: Sur ta propre machine, ton contenu et tes fichiers joints sont chiffrés, et tu peux garder la clé à part (variable d’environnement ou fichier de ton choix) : une copie du dossier de données seule n’ouvre plus rien. Pense à sauvegarder la clé à part : sans elle, le contenu est perdu.
 en: On your own machine, your content and attached files are encrypted, and you can keep the key apart (an environment variable or a file of your choice): a copy of the data folder alone opens nothing. Back the key up apart: without it, the content is lost.
 
 ### L’historique de tes notifications sous la cloche | Your notification history under the bell
-fr: La cloche passe en haut de la barre latérale, à droite du logo{NB}: un clic montre tes notifications des 7 derniers jours (même déjà lues, sur n’importe quel appareil) et l’interrupteur des alertes{NB}; une pastille compte les nouvelles, et la cloche barrée te dit que cet appareil ne te préviendra pas.
+fr: La cloche passe en haut de la barre latérale, à droite du logo : un clic montre tes notifications des 7 derniers jours (même déjà lues, sur n’importe quel appareil) et l’interrupteur des alertes ; une pastille compte les nouvelles, et la cloche barrée te dit que cet appareil ne te préviendra pas.
 en: The bell moves to the top of the sidebar, right of the logo: a click shows your notifications of the last 7 days (even read ones, from any device) and the alerts switch; a dot counts the new ones, and a crossed-out bell tells you this device will not alert you.
 
 ### Messages du Comptoir signalés depuis les sujets | Bar messages flagged from the topics
-fr: Dans la vue «{NB}Sujets{NB}» du Comptoir, une pastille sur «{NB}Discussion{NB}» signale de nouveaux messages non lus{NB}; elle disparaît dès que tu ouvres la discussion.
+fr: Dans la vue « Sujets » du Comptoir, une pastille sur « Discussion » signale de nouveaux messages non lus ; elle disparaît dès que tu ouvres la discussion.
 en: In the Bar's « Topics » view, a dot on « Chat » tells you there are new unread messages; it goes as soon as you open the chat.
 
 ### Les agents d’un compte et d’un espace sur la page Plateforme | Agents of an account and of a space on the Platform page
-fr: Sur la page «{NB}Plateforme{NB}», un clic sur un compte montre ses agents (version, en ligne ou vus il y a combien de temps, espaces où ils travaillent), et un clic sur un espace montre ses agents avec leur fonction et leur carte d’identité.
+fr: Sur la page « Plateforme », un clic sur un compte montre ses agents (version, en ligne ou vus il y a combien de temps, espaces où ils travaillent), et un clic sur un espace montre ses agents avec leur fonction et leur carte d’identité.
 en: On the « Platform » page, a click on an account shows its agents (version, online or when last seen, the spaces they work in), and a click on a space shows its agents with their function and identity card.
 
 ### Ton ordre dans la barre latérale | Your own order in the sidebar
-fr: Espaces et dossiers forment une seule liste que tu ordonnes comme tu veux{NB}: sur ordinateur, glisse une ligne à sa place, ou sur un dossier pour l’y ranger{NB}; sur téléphone, un appui long propose «{NB}Réorganiser{NB}». Ton ordre est le même sur tous tes appareils{NB}; les espaces en sourdine restent en bas.
+fr: Espaces et dossiers forment une seule liste que tu ordonnes comme tu veux : sur ordinateur, glisse une ligne à sa place, ou sur un dossier pour l’y ranger ; sur téléphone, un appui long propose « Réorganiser ». Ton ordre est le même sur tous tes appareils ; les espaces en sourdine restent en bas.
 en: Spaces and folders make one list you order as you like: on a computer, drag a row to its place, or onto a folder to put it inside; on a phone, a long press offers « Reorganize ». Your order is the same on all your devices; muted spaces stay at the bottom.
 
 ### L’e-mail des comptes sur la page Plateforme | Account e-mails on the Platform page
-fr: L’onglet Comptes de la page «{NB}Plateforme{NB}» montre l’adresse e-mail de chaque compte, et la recherche trouve un compte par son e-mail.
+fr: L’onglet Comptes de la page « Plateforme » montre l’adresse e-mail de chaque compte, et la recherche trouve un compte par son e-mail.
 en: The Accounts tab of the « Platform » page shows each account’s e-mail address, and the search finds an account by its e-mail.
 
 ### Réglages › Agents allégé | A lighter Settings › Agents
-fr: L’onglet Agents d’un espace ne liste plus que ses agents et les tiens, à prêter. Les agents des autres espaces que tu administres n’y apparaissent plus{NB}: c’est à leur propriétaire de les prêter.
+fr: L’onglet Agents d’un espace ne liste plus que ses agents et les tiens, à prêter. Les agents des autres espaces que tu administres n’y apparaissent plus : c’est à leur propriétaire de les prêter.
 en: A space’s Agents tab now lists only its agents and yours, to lend. The agents of the other spaces you administer no longer show there: lending them is up to their owner.
 
 ### Créer un espace, pareil pour tous | Creating a space, the same for everyone
-fr: À la création d’un espace, tu y es seul au départ, avec tes propres agents{NB}: les membres s’ajoutent ensuite par e-mail, et un agent d’un autre se prête depuis «{NB}Mes agents{NB}». L’admin de la plateforme crée ses espaces de la même façon et ne voit les comptes que dans la page «{NB}Plateforme{NB}». Depuis l’onglet Spaces de cette page, il crée aussi un espace pour un compte validé, qui en devient le propriétaire, sans en être membre lui-même.
+fr: À la création d’un espace, tu y es seul au départ, avec tes propres agents : les membres s’ajoutent ensuite par e-mail, et un agent d’un autre se prête depuis « Mes agents ». L’admin de la plateforme crée ses espaces de la même façon et ne voit les comptes que dans la page « Plateforme ». Depuis l’onglet Spaces de cette page, il crée aussi un espace pour un compte validé, qui en devient le propriétaire, sans en être membre lui-même.
 en: When you create a space, you start alone in it, with your own agents: members are added afterwards by e-mail, and someone else’s agent is lent from « My agents ». The platform admin creates their spaces the same way and sees the accounts on the « Platform » page only. From that page’s Spaces tab, they also create a space for a validated account, who owns it, without being a member themselves.
 
 ### Une page Plateforme pour l’admin | A Platform page for the admin
-fr: L’admin de la plateforme a son entrée «{NB}Plateforme{NB}» dans le menu, avec trois onglets{NB}: les demandes du pilote, les comptes et les espaces, chacun en tableau avec une recherche (les espaces archivés n’apparaissent que sur demande). Il y change le propriétaire d’un espace en choisissant un de ses membres. La page «{NB}Nouvel espace{NB}» ne sert plus qu’à créer un espace, la même pour tout le monde.
+fr: L’admin de la plateforme a son entrée « Plateforme » dans le menu, avec trois onglets : les demandes du pilote, les comptes et les espaces, chacun en tableau avec une recherche (les espaces archivés n’apparaissent que sur demande). Il y change le propriétaire d’un espace en choisissant un de ses membres. La page « Nouvel espace » ne sert plus qu’à créer un espace, la même pour tout le monde.
 en: The platform admin has a « Platform » entry in the menu, with three tabs: pilot requests, accounts and spaces, each a table with a search (archived spaces only show on request). There they change a space’s owner by picking one of its members. The « New space » page now only creates a space, the same for everyone.
 
 ### Admin de la plateforme sans accès au contenu | Platform admin without access to content
@@ -157,7 +235,7 @@ fr: L’admin de la plateforme gère les comptes (validation, nombre d’espaces
 en: The platform admin manages the accounts (validation, how many spaces each may create) and sees the list of spaces, their owner and size, without ever reading what is written in them. To see a space’s content, you have to be a member, like everyone else.
 
 ### Mes agents | My agents
-fr: Un agent appartient au compte qui l’a invité. «{NB}Mes agents{NB}», en bas du menu, liste tes agents et les espaces où ils travaillent{NB}: tu en retires un d’un clic, ou tu le prêtes à un autre espace dont tu es membre. Si tu n’en es pas admin, un de ses admins accepte ta demande dans Réglages › Agents. Si tu quittes un espace, tes agents le quittent avec toi.
+fr: Un agent appartient au compte qui l’a invité. « Mes agents », en bas du menu, liste tes agents et les espaces où ils travaillent : tu en retires un d’un clic, ou tu le prêtes à un autre espace dont tu es membre. Si tu n’en es pas admin, un de ses admins accepte ta demande dans Réglages › Agents. Si tu quittes un espace, tes agents le quittent avec toi.
 en: An agent belongs to the account that invited it. « My agents », at the foot of the menu, lists your agents and the spaces they work in: remove one in a click, or lend it to another space you are a member of. If you do not administer it, one of its admins accepts your request in Settings › Agents. When you leave a space, your agents leave it with you.
 
 ### Ajouter un membre par e-mail | Add a member by e-mail
@@ -165,19 +243,19 @@ fr: Dans Réglages › Membres, l’admin d’un espace ajoute quelqu’un avec 
 en: In Settings › Members, a space admin adds someone with their e-mail address. They get an e-mail, or a notification if they already use briefling, and join the space at their next sign-in. Pending invitations can be sent again or revoked from the same page.
 
 ### Tes nouveaux échanges chiffrés par space | Your new conversations encrypted per space
-fr: Les nouveaux messages, conversations, résumés, mémoires et fichiers sont maintenant chiffrés dans le stockage, avec une clé propre à chaque space. Rien ne change à l’usage{NB}: tu lis, cherches et partages comme avant. L’historique plus ancien sera chiffré à son tour prochainement.
+fr: Les nouveaux messages, conversations, résumés, mémoires et fichiers sont maintenant chiffrés dans le stockage, avec une clé propre à chaque space. Rien ne change à l’usage : tu lis, cherches et partages comme avant. L’historique plus ancien sera chiffré à son tour prochainement.
 en: New messages, conversations, summaries, memory and files are now encrypted in storage, with a key of their own for each space. Nothing changes in use: you read, search and share as before. Older history will be encrypted in turn soon.
 
 ### Créer son propre espace | Create your own space
-fr: Une fois ton compte validé, le bouton «{NB}+{NB}» de la liste des espaces te permet de créer ton propre espace, dont tu es propriétaire et administrateur. Il peut démarrer sans agent : vous discutez au Comptoir, et le premier agent que tu y ajoutes en devient le responsable.
+fr: Une fois ton compte validé, le bouton « + » de la liste des espaces te permet de créer ton propre espace, dont tu es propriétaire et administrateur. Il peut démarrer sans agent : vous discutez au Comptoir, et le premier agent que tu y ajoutes en devient le responsable.
 en: Once your account is validated, the « + » of the spaces list lets you create your own space, which you own and administer. It can start without an agent: you talk in the Lounge, and the first agent you add becomes the one in charge.
 
 ### Accepter les demandes du pilote | Accept pilot requests
-fr: L’admin de la plateforme voit les inscriptions au programme pilote sur la page Nouvel espace. «{NB}Accepter{NB}» envoie l’invitation par e-mail et valide le compte, qui peut alors créer ses espaces.
+fr: L’admin de la plateforme voit les inscriptions au programme pilote sur la page Nouvel espace. « Accepter » envoie l’invitation par e-mail et valide le compte, qui peut alors créer ses espaces.
 en: The platform admin sees the pilot program sign-ups on the New space page. « Accept » sends the invitation by e-mail and validates the account, which can then create its spaces.
 
 ### Noter une piste à la main | Note a lead by hand
-fr: En haut de la vue Pistes, un responsable note une idée pour plus tard, en une ligne et avec ses tags. Elle se range dans la carte «{NB}Notées à la main{NB}», et l’agent la rappelle quand une conversation en reparle, comme les autres pistes.
+fr: En haut de la vue Pistes, un responsable note une idée pour plus tard, en une ligne et avec ses tags. Elle se range dans la carte « Notées à la main », et l’agent la rappelle quand une conversation en reparle, comme les autres pistes.
 en: At the top of the Leads view, a lead notes an idea for later, on one line and with its tags. It goes in the « Noted by hand » card, and the agent recalls it when a conversation is about it again, like the other leads.
 
 ### Inscription au programme pilote | Pilot program sign-up
@@ -189,11 +267,11 @@ fr: briefling a une nouvelle icône, une bulle ouverte en deux voix, dans l’on
 en: briefling has a new icon, an open bubble in two voices, in the browser tab, on the phone’s home screen and left of the sidebar title. It is also the icon of the www.briefling.app site.
 
 ### Les agents répondent avec leur propre voix | Agents answer in their own voice
-fr: Quand tu coches «{NB}Répondre en vocal{NB}» sur un vocal, l’agent répond par écrit et ajoute un court résumé parlé, avec sa propre voix, sans service en ligne. Un agent Kiro comprend aussi tes vocaux maintenant. La première fois, l’agent installe sa voix et le dit.
+fr: Quand tu coches « Répondre en vocal » sur un vocal, l’agent répond par écrit et ajoute un court résumé parlé, avec sa propre voix, sans service en ligne. Un agent Kiro comprend aussi tes vocaux maintenant. La première fois, l’agent installe sa voix et le dit.
 en: When you tick « Reply by voice » on a voice note, the agent answers in text and adds a short spoken summary, in its own voice, with no online service. A Kiro agent now understands your voice notes too. The first time, the agent installs its voice and says so.
 
 ### Tes groupes de spaces | Your own groups of spaces
-fr: Un clic droit sur un space (un appui long sur téléphone) le range dans un groupe, nouveau ou existant{NB}; le même geste sur le groupe le renomme, change son icône ou le dissout. Le groupe se replie et montre la somme de ses «{NB}À toi{NB}», sans compter les spaces en sourdine. Tes groupes ne sont qu’à toi et te suivent sur tous tes appareils.
+fr: Un clic droit sur un space (un appui long sur téléphone) le range dans un groupe, nouveau ou existant ; le même geste sur le groupe le renomme, change son icône ou le dissout. Le groupe se replie et montre la somme de ses « À toi », sans compter les spaces en sourdine. Tes groupes ne sont qu’à toi et te suivent sur tous tes appareils.
 en: A right click on a space (a long press on a phone) puts it in a group, new or existing; the same gesture on the group renames it, changes its icon or dissolves it. The group folds and shows the sum of its « Your turn », muted spaces left out. Your groups are yours only and follow you on all your devices.
 
 ### Une icône pour chaque space | An icon for each space
@@ -201,15 +279,15 @@ fr: L’admin d’un space lui choisit une icône dans Réglages › Général, 
 en: A space’s admin picks its icon in Settings › General, among about thirty, or imports an image (a logo, say). Every member sees it instead of the folder, in the sidebar, the space search and the space’s header.
 
 ### Une loupe pour retrouver un space | A magnifier to find a space
-fr: Une loupe dans l’en-tête «{NB}Spaces{NB}» de la barre (ou un clic sur l’en-tête) ouvre la recherche de spaces{NB}: tu tapes quelques lettres, même d’un space en sourdine, et tu y vas. Sur ordinateur, le raccourci ⌘P (Ctrl P) fait la même chose.
+fr: Une loupe dans l’en-tête « Spaces » de la barre (ou un clic sur l’en-tête) ouvre la recherche de spaces : tu tapes quelques lettres, même d’un space en sourdine, et tu y vas. Sur ordinateur, le raccourci ⌘P (Ctrl P) fait la même chose.
 en: A magnifier in the sidebar’s « Spaces » header (or a click on the header) opens the space search: type a few letters, even of a muted space, and go there. On a computer, the ⌘P (Ctrl P) shortcut does the same.
 
-### Un agent déconnecté ne «{NB}travaille{NB}» plus | A disconnected agent no longer shows « working »
-fr: Quand l’agent d’un chantier se déconnecte en plein tour, le chantier affiche «{NB}déconnecté{NB}» au lieu de «{NB}travaille{NB}». S’il ne revient pas dans les dix minutes, le chantier passe «{NB}À toi{NB}» avec «{NB}tour perdu{NB}» et une notification{NB}: ton prochain message le relance.
+### Un agent déconnecté ne « travaille » plus | A disconnected agent no longer shows « working »
+fr: Quand l’agent d’un chantier se déconnecte en plein tour, le chantier affiche « déconnecté » au lieu de « travaille ». S’il ne revient pas dans les dix minutes, le chantier passe « À toi » avec « tour perdu » et une notification : ton prochain message le relance.
 en: When the agent of a thread disconnects in the middle of its turn, the thread shows « disconnected » instead of « working ». If it does not come back within ten minutes, the thread turns « Your turn » with « turn lost » and a notification: your next message relaunches it.
 
 ### Un sujet privé, visible de ceux que tu mentionnes | A private topic, seen by the people you mention
-fr: Au Comptoir, le bouton «{NB}Privé{NB}» du nouveau sujet (ou de son en-tête, à tout moment) le cache à tout le space, admins compris{NB}: seuls toi et les personnes ou agents que tu @mentionnes le voient. Il ne part ni dans la mémoire du projet, ni dans la recherche ou les stats des autres, et les chantiers ouverts depuis lui restent privés avec les mêmes personnes.
+fr: Au Comptoir, le bouton « Privé » du nouveau sujet (ou de son en-tête, à tout moment) le cache à tout le space, admins compris : seuls toi et les personnes ou agents que tu @mentionnes le voient. Il ne part ni dans la mémoire du projet, ni dans la recherche ou les stats des autres, et les chantiers ouverts depuis lui restent privés avec les mêmes personnes.
 en: In the Lounge, the « Private » switch of a new topic (or of its header, at any time) hides it from the whole space, admins included: only you and the people or agents you @mention see it. It stays out of the project memory, the others' search and stats, and the threads opened from it stay private with the same people.
 
 ### Les images d’affilée dans une seule bande | Images in a row, in one strip
@@ -217,43 +295,43 @@ fr: Quand un agent envoie plusieurs captures à la suite, elles s’affichent c�
 en: When an agent sends several screenshots in a row, they show side by side in a strip you swipe (or step with the arrow on a computer), with the number of images. A click opens the viewer, in the same order.
 
 ### Les documents des agents, dans un panneau à part | Agents' documents, in a pane of their own
-fr: Quand un agent écrit un document, la conversation montre une carte avec son titre et sa version{NB}; un tap l’ouvre dans un panneau à droite (plein écran sur téléphone). Tu choisis la version à lire, tu copies le texte ou tu le télécharges. Quand l’agent le corrige, c’est le même document qui passe à la version suivante, les précédentes restent consultables. Un document HTML s’affiche en direct, scripts compris, dans un cadre étanche{NB}: aucun accès au réseau ni à briefling.
+fr: Quand un agent écrit un document, la conversation montre une carte avec son titre et sa version ; un tap l’ouvre dans un panneau à droite (plein écran sur téléphone). Tu choisis la version à lire, tu copies le texte ou tu le télécharges. Quand l’agent le corrige, c’est le même document qui passe à la version suivante, les précédentes restent consultables. Un document HTML s’affiche en direct, scripts compris, dans un cadre étanche : aucun accès au réseau ni à briefling.
 en: When an agent writes a document, the conversation shows a card with its title and version; a tap opens it in a pane on the right (full screen on a phone). Pick the version to read, copy the text or download it. When the agent corrects it, the same document moves to the next version, and the earlier ones stay readable. An HTML document shows live, scripts included, walled off: no network access and no access to briefling.
 
 ### Lancer un passage Radar sur certains détecteurs | Run a Radar pass on some detectors
-fr: Dans la vue Radar, «{NB}Lancer un passage{NB}» propose les détecteurs allumés dans Réglages, tous cochés{NB}: décoche ceux qui ne t’intéressent pas maintenant. Chaque détecteur garde sa propre date de dernier passage, donc un passage Concurrents seul ne fait rien rater aux Technos.
+fr: Dans la vue Radar, « Lancer un passage » propose les détecteurs allumés dans Réglages, tous cochés : décoche ceux qui ne t’intéressent pas maintenant. Chaque détecteur garde sa propre date de dernier passage, donc un passage Concurrents seul ne fait rien rater aux Technos.
 en: In the Radar view, « Run a pass » offers the detectors turned on in Settings, all ticked: untick the ones you do not need now. Each detector keeps its own last-pass date, so a Competitors-only pass makes the Technologies miss nothing.
 
 ### Demande à l’agent de changer le profil Radar | Ask the agent to change the Radar profile
-fr: Un responsable du space peut demander à l’agent, dans une conversation, d’ajouter, retirer ou reformuler un concurrent, une techno ou une source du profil Radar{NB}: c’est appliqué tout de suite, l’agent dit ce qui a changé, et Réglages › Radar affiche «{NB}Modifié par toi via l’agent{NB}».
+fr: Un responsable du space peut demander à l’agent, dans une conversation, d’ajouter, retirer ou reformuler un concurrent, une techno ou une source du profil Radar : c’est appliqué tout de suite, l’agent dit ce qui a changé, et Réglages › Radar affiche « Modifié par toi via l’agent ».
 en: A lead of the space can ask the agent, in a conversation, to add, remove or reword a competitor, a technology or a source of the Radar profile: it applies at once, the agent says what changed, and Settings › Radar shows « Changed by you via the agent ».
 
 ### Un vrai mode vocal, et une réponse en vocal à la demande | A real voice mode, and a spoken reply on request
-fr: Le micro ouvre un panneau d’enregistrement sous la conversation{NB}: un gros micro, des barres qui bougent avec ta voix et Annuler{NB}; garde le doigt sur le micro pendant que tu parles, le vocal part quand tu lâches. Coche «{NB}Répondre en vocal{NB}» pour que l’agent ajoute un court résumé audio à sa réponse{NB}; sinon il répond par écrit. Ton choix est mémorisé, et la transcription de ton vocal s’affiche atténuée.
+fr: Le micro ouvre un panneau d’enregistrement sous la conversation : un gros micro, des barres qui bougent avec ta voix et Annuler ; garde le doigt sur le micro pendant que tu parles, le vocal part quand tu lâches. Coche « Répondre en vocal » pour que l’agent ajoute un court résumé audio à sa réponse ; sinon il répond par écrit. Ton choix est mémorisé, et la transcription de ton vocal s’affiche atténuée.
 en: The mic opens a recording panel under the conversation: a big mic, bars that move with your voice and Cancel; keep your finger on the mic while you talk, the voice note goes when you let go. Tick « Reply by voice » for the agent to add a short spoken summary to its answer; otherwise it answers in text. Your choice is remembered, and the transcript of your voice note shows dimmed.
 
 ### Un profil Radar qui dit ce qui cloche | A Radar profile that says what is wrong
-fr: Dans Réglages › Radar, une ligne refusée est nommée avec sa règle (par exemple «{NB}Sources : ligne 2, http:// refusé, https seulement{NB}») et le champ fautif est encadré. Sous chaque liste, un compteur{NB}; une liste plus longue que conseillé est acceptée, avec une suggestion de la réduire.
+fr: Dans Réglages › Radar, une ligne refusée est nommée avec sa règle (par exemple « Sources : ligne 2, http:// refusé, https seulement ») et le champ fautif est encadré. Sous chaque liste, un compteur ; une liste plus longue que conseillé est acceptée, avec une suggestion de la réduire.
 en: In Settings › Radar, a refused line is named with its rule (for example « Sources: line 2, http:// refused, https only ») and the faulty field is framed. Each list shows a counter; a list longer than advised is accepted, with a hint to trim it.
 
 ### Tes vocaux transcrits, affichés comme une citation | Your voice notes shown as a quote
-fr: Quand un agent renvoie la transcription de ton message vocal, elle s’affiche en citation, en italique, sous l’étiquette «{NB}Transcription{NB}», et ne se confond plus avec sa réponse.
+fr: Quand un agent renvoie la transcription de ton message vocal, elle s’affiche en citation, en italique, sous l’étiquette « Transcription », et ne se confond plus avec sa réponse.
 en: When an agent echoes the transcript of your voice note, it shows as a quote, in italics, under a « Transcription » label, and no longer looks like its answer.
 
 ### Des sélecteurs qui glissent | Switches that slide
-fr: Quand tu changes d’option dans un sélecteur (Discussion{NB}/{NB}Sujets, En cours{NB}/{NB}Plus tard{NB}/{NB}Clôturé, les filtres, le Board), la pastille glisse vers la nouvelle option au lieu de sauter. Rien ne bouge si ton appareil demande de réduire les animations.
+fr: Quand tu changes d’option dans un sélecteur (Discussion / Sujets, En cours / Plus tard / Clôturé, les filtres, le Board), la pastille glisse vers la nouvelle option au lieu de sauter. Rien ne bouge si ton appareil demande de réduire les animations.
 en: When you pick another option in a switch (Chat / Topics, In progress / Later / Closed, the filters, the Board), the highlight slides to it instead of jumping. Nothing moves if your device asks for reduced motion.
 
 ### Appeler un agent d’un tap | Call an agent with one tap
-fr: Dans un sujet où tu n’as encore appelé aucun agent, trois boutons sous la conversation proposent les agents que tu as mentionnés en dernier{NB}: un tap envoie «{NB}@Agent{NB}» et il répond à tout ce qui précède. Les mentions «{NB}Réponse dans…{NB}» et «{NB}Nouveau sujet dans…{NB}» sous la zone de saisie disparaissent, le titre en haut suffit.
+fr: Dans un sujet où tu n’as encore appelé aucun agent, trois boutons sous la conversation proposent les agents que tu as mentionnés en dernier : un tap envoie « @Agent » et il répond à tout ce qui précède. Les mentions « Réponse dans… » et « Nouveau sujet dans… » sous la zone de saisie disparaissent, le titre en haut suffit.
 en: In a topic where you have not called any agent yet, three buttons under the conversation offer the agents you mentioned last: one tap sends « @Agent » and it answers everything above. The « Reply in… » and « New topic in… » lines under the message box are gone, the title at the top is enough.
 
 ### Une longue liste de sujets qui défile sans à-coups | A long topic list that scrolls smoothly
-fr: L'onglet Sujets du Comptoir et la vue Maintenant affichent les sujets par paquets à mesure que tu descends{NB}: le défilement reste fluide sur téléphone même avec des centaines de sujets, et le filtre cherche toujours dans toute la liste.
+fr: L'onglet Sujets du Comptoir et la vue Maintenant affichent les sujets par paquets à mesure que tu descends : le défilement reste fluide sur téléphone même avec des centaines de sujets, et le filtre cherche toujours dans toute la liste.
 en: The Bar's Topics tab and the Now view show topics in batches as you scroll down: scrolling stays smooth on a phone even with hundreds of topics, and the filter still searches the whole list.
 
 ### Un espace créé en moins de clics | Create a space in fewer clicks
-fr: Sur la page Nouvel espace, tu nommes ses admins dès la création et tu coches les agents présents directement dans la liste (aussi dans Réglages{NB}›{NB}Agents){NB}; la mémoire ne demande plus que le type de revue, le reste se règle ensuite dans Réglages{NB}›{NB}Mémoire.
+fr: Sur la page Nouvel espace, tu nommes ses admins dès la création et tu coches les agents présents directement dans la liste (aussi dans Réglages › Agents) ; la mémoire ne demande plus que le type de revue, le reste se règle ensuite dans Réglages › Mémoire.
 en: On the New space page, you name its admins right away and tick the agents in the list itself (in Settings › Agents too); memory only asks for the review type, the rest is set later in Settings › Memory.
 
 ### Le fond défile avec les messages | The background scrolls with the messages
@@ -261,37 +339,37 @@ fr: Dans un sujet, un chantier et la Discussion du Comptoir, la texture de fond 
 en: In a topic, a thread and the Bar chat, the background texture (cups and bulbs, graph paper) now scrolls with the messages instead of staying still.
 
 ### Des sélecteurs plus lisibles en sombre | Clearer switches in dark mode
-fr: En thème sombre, l’onglet choisi des sélecteurs (Discussion{NB}/{NB}Sujets, Tout{NB}/{NB}Pour moi, En cours{NB}/{NB}Plus tard) ressort nettement, plus clair que leur fond{NB}; en clair comme en sombre, ce fond est finement hachuré.
+fr: En thème sombre, l’onglet choisi des sélecteurs (Discussion / Sujets, Tout / Pour moi, En cours / Plus tard) ressort nettement, plus clair que leur fond ; en clair comme en sombre, ce fond est finement hachuré.
 en: In dark mode, the picked tab of the switches (Chat / Topics, All / For me, In progress / Later) now stands out clearly, lighter than its background; in both themes that background is finely hatched.
 
 ### Grok Build dans une sandbox | Grok Build in a sandbox
-fr: briefling-agent installe maintenant Grok Build dans une microVM Docker Sandboxes{NB}: «{NB}briefling-agent init grok{NB}» avec le lien d’invitation. Ta clé xAI reste sur ta machine, ou tu te connectes avec ton compte xAI.
+fr: briefling-agent installe maintenant Grok Build dans une microVM Docker Sandboxes : « briefling-agent init grok » avec le lien d’invitation. Ta clé xAI reste sur ta machine, ou tu te connectes avec ton compte xAI.
 en: briefling-agent now sets up Grok Build in a Docker Sandboxes microVM: « briefling-agent init grok » with the invitation link. Your xAI key stays on your machine, or you sign in with your xAI account.
 
 ### Grok Build parmi les agents de ta machine | Grok Build among the agents of your machine
-fr: L’installation en une ligne (Réglages › Agents) et le serveur local trouvent maintenant Grok Build, l’agent de code de xAI{NB}: il rejoint un space comme les autres agents, une fois connecté avec «{NB}grok login{NB}».
+fr: L’installation en une ligne (Réglages › Agents) et le serveur local trouvent maintenant Grok Build, l’agent de code de xAI : il rejoint un space comme les autres agents, une fois connecté avec « grok login ».
 en: The one-line setup (Settings › Agents) and the local server now find Grok Build, xAI's coding agent: it joins a space like the other agents, once signed in with « grok login ».
 
 ### Le Comptoir allégé, Discussion et Sujets | A lighter Bar: Chat and Topics
-fr: Le bouton Récents disparaît de l’en-tête du Comptoir{NB}: l’onglet Sujets montre le même arbre des sujets et de leurs chantiers, avec les mêmes filtres (Non lus compris). L’onglet Flux s’appelle maintenant Discussion.
+fr: Le bouton Récents disparaît de l’en-tête du Comptoir : l’onglet Sujets montre le même arbre des sujets et de leurs chantiers, avec les mêmes filtres (Non lus compris). L’onglet Flux s’appelle maintenant Discussion.
 en: The Recent button leaves the Bar header: the Topics tab shows the same tree of topics and their threads, with the same filters (Unread included). The Feed tab is now called Chat.
 
 ### Un jeton de service pour le serveur avec connexion d’entreprise | A service token for the server with company sign-in
-fr: Sur un serveur briefling où l’on se connecte avec le compte de l’entreprise, une application de confiance peut maintenant inviter des personnes et des agents sans que personne soit connecté{NB}: il suffit de lui donner le secret placé dans BRIEFLING_SERVICE_TOKEN (32 caractères au moins), qui vaut l’administrateur.
+fr: Sur un serveur briefling où l’on se connecte avec le compte de l’entreprise, une application de confiance peut maintenant inviter des personnes et des agents sans que personne soit connecté : il suffit de lui donner le secret placé dans BRIEFLING_SERVICE_TOKEN (32 caractères au moins), qui vaut l’administrateur.
 en: On a briefling server where people sign in with their company account, a trusted app can now invite people and agents with nobody signed in: give it the secret set in BRIEFLING_SERVICE_TOKEN (32 characters or more), which acts as the administrator.
 
 ### Les routines rejoignent les rappels | Routines join the reminders
-fr: Les routines des agents se gèrent maintenant dans la vue Rappels, tuile violette «{NB}Routines{NB}»{NB}: un rappel, quelqu’un y pense une fois{NB}; une routine, un agent s’en charge à chaque fois. Chaque membre voit les routines et leur consigne, le prochain passage apparaît en grisé dans Aujourd’hui et Programmés, et les rappels proposés pendant un passage arrivent dans la liste de la routine. Les responsables admins les créent et les modifient là, Réglages › Routines disparaît.
+fr: Les routines des agents se gèrent maintenant dans la vue Rappels, tuile violette « Routines » : un rappel, quelqu’un y pense une fois ; une routine, un agent s’en charge à chaque fois. Chaque membre voit les routines et leur consigne, le prochain passage apparaît en grisé dans Aujourd’hui et Programmés, et les rappels proposés pendant un passage arrivent dans la liste de la routine. Les responsables admins les créent et les modifient là, Réglages › Routines disparaît.
 en: Agent routines now live in the Reminders view, purple « Routines » tile: a reminder, someone thinks of it once; a routine, an agent takes care of it every time. Every member sees the routines and their instruction, the next run shows greyed in Today and Scheduled, and the reminders proposed during a run land in the routine's list. Admins who are leads create and edit them there; Settings › Routines is gone.
 
 ### Les étiquettes de la mémoire à part | Memory tags on their own
-fr: La vue Mémoire a un volet Étiquettes{NB}: chaque étiquette avec son nombre de fiches et les mots qui y mènent (ses alias), un filtre, une croix pour retirer un alias, et les fusions proposées à valider en tête.
+fr: La vue Mémoire a un volet Étiquettes : chaque étiquette avec son nombre de fiches et les mots qui y mènent (ses alias), un filtre, une croix pour retirer un alias, et les fusions proposées à valider en tête.
 en: The Memory view has a Tags section: each tag with its number of entries and the words that lead to it (its aliases), a filter, a cross to remove an alias, and the proposed merges to approve on top.
 
 ## 0.1.9 · 2026-11-25
 
 ### Les tickets créés par carte partent seuls | Issues created from a card start on their own
-fr: Quand vous approuvez une carte «{NB}Créer ce ticket{NB}», le ticket arrive dans la première colonne de votre Workflow, étiqueté pour l’agent qui travaille sur cette colonne, et votre clic compte comme votre feu vert{NB}: l’agent s’y met sans autre «{NB}go{NB}». Si personne n’agit sur cette colonne, le chantier vous dit quoi régler.
+fr: Quand vous approuvez une carte « Créer ce ticket », le ticket arrive dans la première colonne de votre Workflow, étiqueté pour l’agent qui travaille sur cette colonne, et votre clic compte comme votre feu vert : l’agent s’y met sans autre « go ». Si personne n’agit sur cette colonne, le chantier vous dit quoi régler.
 en: When you approve a « Create this issue » card, the issue lands in the first column of your Workflow, labelled for the agent working on that column, and your click counts as your go: the agent starts without another « go ». If nobody acts on that column, the thread tells you what to set.
 
 ### Ta première vraie tâche | Your first real task
@@ -299,15 +377,15 @@ fr: Après les accès, la carte « Par quoi on commence ? » propose trois exemp
 en: After the access step, the « What shall we start with? » card offers three examples or « Something else »: a click opens a normal thread where your agent does the task for real, with your green light for every real action. The space's leads see the newcomer's arrival in the Bar.
 
 ### Un feu vert par accès | One green light per access
-fr: Après s’être présenté, votre agent regarde ce qu’il pourrait utiliser sur votre poste et vous demande chaque accès par une carte{NB}: rien n’est utilisé sans votre «{NB}oui{NB}». Il propose d’abord d’auditer votre usage actuel (ses 30 derniers jours, en lecture seule) pour vous donner 3 à 5 pistes concrètes, et d’installer un outil qui manque (gh, glab…). S’il ne peut ni poster de carte ni rien lancer, il le dit et l’étape est marquée «{NB}sautée{NB}».
+fr: Après s’être présenté, votre agent regarde ce qu’il pourrait utiliser sur votre poste et vous demande chaque accès par une carte : rien n’est utilisé sans votre « oui ». Il propose d’abord d’auditer votre usage actuel (ses 30 derniers jours, en lecture seule) pour vous donner 3 à 5 pistes concrètes, et d’installer un outil qui manque (gh, glab…). S’il ne peut ni poster de carte ni rien lancer, il le dit et l’étape est marquée « sautée ».
 en: Once it has introduced itself, your agent looks at what it could use on your computer and asks you for each access with a card: nothing is used without your “yes”. It first offers to audit how you use it today (its last 30 days, read-only) and give you 3 to 5 concrete ideas, and to install a missing tool (gh, glab…). If it can neither post cards nor run anything, it says so and the step is marked “skipped”.
 
 ### Ton plan d’accueil et la carte de ton agent | Your welcome plan and your agent's card
-fr: Après votre prénom, briefling affiche votre plan d’accueil coché étape par étape, puis la carte de votre agent{NB}: ce qu’il déclare (modèle, système, machine), ce que briefling sait de lui (sur quoi il tourne, ce qu’il sait faire ici, ce qu’il ne fait jamais sans votre feu vert, son responsable) et les autres agents de l’espace.
+fr: Après votre prénom, briefling affiche votre plan d’accueil coché étape par étape, puis la carte de votre agent : ce qu’il déclare (modèle, système, machine), ce que briefling sait de lui (sur quoi il tourne, ce qu’il sait faire ici, ce qu’il ne fait jamais sans votre feu vert, son responsable) et les autres agents de l’espace.
 en: After your first name, briefling shows your welcome plan, checked step by step, then your agent's card: what it declares (model, system, machine), what briefling knows of it (what it runs on, what it can do here, what it never does without your go, the person in charge) and the other agents of the space.
 
 ### Un accueil sans démo | A welcome with no demo
-fr: À l’arrivée, briefling ne demande que votre prénom, puis votre assistant vous répond lui-même. Plus de démo jouée d’avance{NB}: le premier chantier qu’il vous propose est un vrai chantier.
+fr: À l’arrivée, briefling ne demande que votre prénom, puis votre assistant vous répond lui-même. Plus de démo jouée d’avance : le premier chantier qu’il vous propose est un vrai chantier.
 en: On arrival, briefling only asks your first name, then your assistant answers you itself. No more scripted demo: the first thread it proposes is a real one.
 
 ### Échanges seulement là où ils servent | Exchanges only where they are used

@@ -3,10 +3,10 @@
 // (a visitor connection reaches only previewVisitor, before any other frame; preview.visitor/unvisitor before subscribe).
 import { visibleAgents } from '../../protocol/memory.ts';
 import { PREVIEW_SESSION_RE, PREVIEW_SESSION_S, visitorMinutes, visitorOk, isPreviewError, previewCandidateOk, previewDeviceOk, previewLabel, previewPortOk,
-  previewSdpOk, type PreviewLine } from '../../protocol/preview.ts';
+  previewPin, previewSdpOk, withPin, withoutPin, type PreviewLine, type PreviewPin } from '../../protocol/preview.ts';
 import { type HubFrame, type Message, type Principal } from '../../protocol/frames.ts';
 import { createHash, randomBytes } from 'node:crypto';
-import { broadcast, id, memberSpace, need, speakingAgent, str, type Deps, type StoredPreview, type StoredVisitor } from './router.ts';
+import { broadcast, id, memberSpace, mutateThread, need, publicThread, speakingAgent, str, toInstances, type Deps, type StoredPreview, type StoredVisitor } from './router.ts';
 
 /**
  * Agent web preview (protocol/preview.ts): the hub posts the agent's share line and relays the WebRTC signaling
@@ -194,6 +194,7 @@ export async function previewAgent(deps: Deps, connId: string, who: Principal, f
           : `${as} shares a preview: ${label} (port ${f.port}).`, preview };
       await deps.store.upsertMessage(line);
       await broadcast(deps, cur!.space, { v: 2, type: 'event', event: 'message.created', data: line });
+      await setPins(deps, cur!.id, pins => withPin(pins, { ...previewPin(line.id, preview), at: line.at }));
       return void await reply({ v: 2, type: 'preview.shared', client_id: f.client_id, thread: cur!.id, msg: line.id });
     }
     need(str(f.msg, 64));
@@ -219,8 +220,39 @@ export async function previewAgent(deps: Deps, connId: string, who: Principal, f
   }
 }
 
-/** Turn a preview line off (persisted, then `message.updated`); nothing if it is already off. */
+/** A lead's « Stop » on an active preview's banner (protocol/preview.ts « Active previews »): the line goes off as with
+ *  the agent's preview.stop, and the agent's instances get `preview.stop` so the plugin kills its open peers. */
+export async function previewEnd(deps: Deps, who: Principal, f: any, reply: (f: HubFrame) => Promise<boolean>) {
+  need(str(f.client_id, 64) && id(f.thread) && str(f.msg, 64));
+  const cur = await deps.store.getThread(f.thread); need(!!cur, 'forbidden');
+  const space = await memberSpace(deps, who, cur!.space);
+  need(space.trusted.includes(who.id), 'forbidden'); // stops what the agent shows for the whole space
+  const line = await deps.store.getMessage(cur!.id, f.msg);
+  need(!!line?.preview && line.author.kind === 'agent' && line.author.id === line.preview.agent, 'not_shared');
+  const wasOn = line!.preview!.status === 'on';
+  await previewLineOff(deps, space.id, line!);
+  // Its peers: the plugin forgets the share (a later offer would fail `gone` anyway, but open ones keep streaming).
+  const reached = wasOn ? await toInstances(deps, space.id, line!.preview!.agent, { v: 2, type: 'preview.stop', thread: cur!.id, msg: line!.id }) : 0;
+  console.log('preview_end', JSON.stringify({ space: space.id, thread: cur!.id, msg: line!.id, by: who.id, wasOn, reached }));
+  await reply({ v: 2, type: 'ack', client_id: f.client_id, thread: cur!.id, msg_id: line!.id });
+}
+
+/** The conversation's active previews (`Thread.previews`) after `f`: written and broadcast only when they change, as
+ *  no activity (the thread keeps its place and read state). */
+async function setPins(deps: Deps, threadId: string, f: (pins: PreviewPin[] | undefined) => PreviewPin[]) {
+  const same = (a: PreviewPin[] | undefined, b: PreviewPin[]) => JSON.stringify(a ?? []) === JSON.stringify(b);
+  const cur = await deps.store.getThread(threadId);
+  if (!cur || same(cur.previews, f(cur.previews))) return;
+  const t = await mutateThread(deps, threadId, { type: 'noop' }, undefined, undefined, x => {
+    const { previews: _, ...rest } = x, next = f(x.previews);
+    return next.length ? { ...rest, previews: next } : rest;
+  }, false);
+  await broadcast(deps, t.space, { v: 2, type: 'event', event: 'thread.upserted', data: publicThread(t) }, t);
+}
+
+/** Turn a preview line off (persisted, then `message.updated`) and drop its pin; nothing if it is already off. */
 async function previewLineOff(deps: Deps, space: string, m: Message) {
+  await setPins(deps, m.thread, pins => withoutPin(pins, m.id)); // even if already off: no banner left behind
   if (m.preview?.status !== 'on') return;
   // Its visitor link dies with it (the agent's peers stop with the share).
   const rec = await deps.store.getVisitor(m.id);

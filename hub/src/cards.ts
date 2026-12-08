@@ -129,7 +129,7 @@ export async function wakeTitler(deps: Deps, space: Space, topic: StoredThread, 
   const ask: Message = { id: deps.newId(), thread: hidden.id, author: { kind: 'human', id: by }, type: 'text', at: deps.now(), text: titlePrompt(msg.text, await tagVocabFor(deps, space),
     more.map(m => ({ who: m.author.kind === 'agent' ? `Reply of the agent ${m.author.id}` : `Next message of ${space.names?.[m.author.id] ?? 'a member'}`, text: m.text }))) };
   await toInstances(deps, space.id, agent, { v: 2, type: 'deliver', thread: hidden.id, space: space.id, agent, message: ask,
-    author_name: space.names?.[by] ?? 'Member', context: { title: hidden.title, kind: 'topic', unseen: [] } });
+    author_name: space.names?.[by] ?? 'Member', context: { title: hidden.title, kind: 'topic', unseen: [] } }, true);
 }
 
 /** The agent's title (`topic_title` tool), from the topic itself or from its hidden titling conversation. */

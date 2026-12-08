@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { memStore } from './memstore.ts';
 import { handle, type Deps } from '../src/router.ts';
 import { receiveMail, type MailReceipt } from '../src/mailin.ts';
-import { mailTarget, mailAuthenticated } from '../../protocol/mailin.ts';
+import { agentMail, mailTarget, mailAuthenticated } from '../../protocol/mailin.ts';
 
 const DOMAIN = 'mail.example.org';
 const PASS = { status: 'PASS' }, FAIL = { status: 'FAIL' }, GRAY = { status: 'GRAY' };
@@ -42,6 +42,14 @@ test('mailTarget: <agent>+<space>@ our domain only, ids checked, case folded', (
   assert.equal(mailTarget(`+civic@${DOMAIN}`, DOMAIN), null);
   assert.equal(mailTarget(`gaston+Bad_Space@${DOMAIN}`, DOMAIN), null);
   assert.equal(mailTarget(`gaston+civic@sub.${DOMAIN}`, DOMAIN), null);
+});
+
+test('agentMail: the address shown on the person card is the one mailTarget reads back; none without a domain', () => {
+  assert.equal(agentMail('gaston', 'civic', DOMAIN.toUpperCase()), `gaston+civic@${DOMAIN}`);
+  assert.deepEqual(mailTarget(agentMail('gaston', 'civic', DOMAIN)!, DOMAIN), { agent: 'gaston', space: 'civic' });
+  assert.equal(agentMail('gaston', 'civic', undefined), null);
+  assert.equal(agentMail('gaston', 'civic', ''), null);
+  assert.equal(agentMail('gaston', 'Bad_Space', DOMAIN), null);
 });
 
 test('mailAuthenticated: DMARC pass, else (no DMARC record) a DKIM aligned per SES own header; spam and virus must pass', () => {

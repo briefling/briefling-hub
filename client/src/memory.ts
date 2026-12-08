@@ -58,6 +58,7 @@ export const skillReplaced = (skills: SpaceSkill[], s: SpaceSkill): SpaceSkill |
  * archives, restores, and approves one that replaces a published version (skillNeedsTrust).
  */
 export function skillActionsOf(skills: SpaceSkill[], s: SpaceSkill, review: boolean, trusted: boolean): MemoryAction[] {
+  if (s.builtin) return []; // the built-in skill: maintained with briefling, read-only in every space
   const update = !!skillReplaced(skills, s);
   const may = (a: MemoryAction) => skillNeedsTrust(a, { replaces: update ? 'x' : undefined }) ? trusted : review;
   const acts: MemoryAction[] = s.status === 'pending' ? ['approve', 'reject'] : s.status === 'published' ? ['archive'] : s.status === 'archived' ? ['restore'] : ['approve'];

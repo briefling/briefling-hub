@@ -46,6 +46,24 @@ export const runsFlow = (p: { kind?: string; version?: string } | undefined) =>
   p?.kind !== 'acp' || (typeof p.version === 'string' && compareVersions(p.version, BRIDGE_FLOW_SINCE) !== -1);
 /** First release that installs newer ones by itself (hermes-plugin/briefling/selfupdate.py). */
 export const SELF_UPDATE_SINCE = '0.3.73';
+/** First Hermes plugin / ACP bridge releases where the hub passes' 11 result tools (PASS_KINDS) are kinds of one tool,
+ *  `pass_submit` {kind, data} (hermes-plugin/briefling/tooldefs.py). An instance below it (or with no version) still has the
+ *  11 tools: the hub writes a pass's prompt for what the instance runs (passPrompt), never a name it lacks. */
+export const PASS_SUBMIT_SINCE = '0.3.125';
+export const BRIDGE_PASS_SUBMIT_SINCE = '0.3.77';
+export const PASS_KINDS = ['radar_signal', 'radar_clear', 'radar_profile', 'memory_review', 'memory_compact', 'memory_tag',
+  'memory_tag_merge', 'memory_tag_threads', 'exchange_read', 'exchange_summary', 'topic_title'] as const;
+/** Whether an instance takes `pass_submit` (from what it reported at subscribe). */
+export const passSubmitOf = (p: { kind?: string; version?: string } | undefined) =>
+  typeof p?.version === 'string' && (compareVersions(p.version, p.kind === 'acp' ? BRIDGE_PASS_SUBMIT_SINCE : PASS_SUBMIT_SINCE) ?? -1) >= 0;
+const PASS_NAME_RE = new RegExp(`\\b(${PASS_KINDS.join('|')})\\b`, 'g');
+/** A hub pass's prompt for an instance with `pass_submit`: each former tool name becomes that tool's kind, and one line
+ *  first says where the fields go. The prompts are written with the 11 names (what an older instance has). */
+export function passPrompt(text: string): string {
+  const out = text.replace(PASS_NAME_RE, 'pass_submit kind="$1"');
+  return out === text ? text : '[The results below go through the tool pass_submit: `kind` = the quoted kind after pass_submit, '
+    + '`data` = the fields listed for it (a field also named kind, like a finding\'s, goes in `data`).]\n' + out;
+}
 /** First ACP bridge release that installs newer ones by itself (acp-bridge/briefling_acp/selfupdate.py); older bridges
  *  report no version at all, so they never show a banner. */
 export const BRIDGE_SELF_UPDATE_SINCE = '0.3.42';

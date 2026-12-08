@@ -3,6 +3,7 @@
 // proposal goes through the space's gate (MemoryMode). Entries are served to agents as cited data, never as
 // instructions. DOM-free and dependency-free: hub, client and tests share it.
 import { fold, searchTerms } from './search.ts';
+import { PENDING_MERGE } from './skills.ts';
 
 /**
  * Gate of the space (admin setting, missing = agent):
@@ -667,6 +668,7 @@ const SKILL_MOVE = [
   '- to a skill: a procedure or a way of working (steps, commands, how to do X), not a decision nor a pitfall -> first skill_read without a name (the list),',
   '  then skill_propose (deferred tools: through tool_call): the whole new text of the published skill it belongs to with these steps added (skill_read <name> first), or a new skill;',
   '  if skill_propose fails, leave the entry as it is;',
+  `  ${PENDING_MERGE}`,
 ];
 
 /**

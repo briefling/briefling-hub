@@ -7,6 +7,7 @@
 import type { HubFrame, Message, Person, PublicThread } from '../../protocol/frames.ts';
 import type { Module } from '../../protocol/modules.ts';
 import type { Key, PluralBase } from './i18n.ts';
+import type { OpenItem } from './openbar.ts';
 
 export const MODULE_VIEWS = ['reminders', 'memory', 'leads'] as const;
 export type ModuleView = typeof MODULE_VIEWS[number];
@@ -102,4 +103,8 @@ export interface ConvPaneModule {
   /** Open (on that conversation when given). */
   isOpen(thread?: string): boolean;
   close(): void;
+  /** Its items in the conversation's open bar (client/src/openbar.ts). */
+  openItems?(th: PublicThread): OpenItem[];
+  /** After each render of the app (the module's windows outside it, client/src/popout.ts). */
+  afterRender?(): void;
 }

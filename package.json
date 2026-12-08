@@ -61,7 +61,7 @@
   "license": "AGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/briefling/base.git"
+    "url": "git+https://github.com/briefling/briefling-hub.git"
   },
-  "homepage": "https://github.com/briefling/base#readme"
+  "homepage": "https://github.com/briefling/briefling-hub#readme"
 }

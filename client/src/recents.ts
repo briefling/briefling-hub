@@ -53,6 +53,10 @@ interface Branch { root: PublicThread; rows: { f: PublicThread; depth: number }[
 /** Every branch of `space` (all spaces when undefined), the most recently active first. Rail = live topics (General
  *  excluded) and the threads no loaded topic or thread lists in its `spawned` (opened from the Threads list, or whose
  *  topic is on a page not loaded yet), archived ones left out; archived threads inside a branch stay (shown done). */
+/** Creation of a conversation: the time its hub id starts with (`idTime`), else (an id of another shape) its last
+ *  activity. */
+const createdAt = (f: PublicThread) => idTime(f.id, Date.now() + 86_400_000) ?? f.updatedAt;
+
 function branches(all: Iterable<PublicThread>, space: string | undefined): Branch[] {
   const list = [...all].filter(f => space === undefined || f.space === space);
   const byId = new Map(list.map(f => [f.id, f]));
@@ -117,14 +121,19 @@ export function recentsTags(all: Iterable<PublicThread>, space: string | undefin
 /** The pane's rows, top to bottom: each branch is its topic then its threads depth-first, each thread right after its
  *  parent, siblings in creation order (`spawned` is appended to as threads open: the order of the feed's checklist).
  *  `space` undefined = every space (Now). */
-export function recentsTree(all: Iterable<PublicThread>, space: string | undefined, o: RecentsOpts): RecentRow[] {
+/** `order`: the rail by the last activity of each branch, or (All, Dec 2026) by the creation of its topic, the newest
+ *  first, a rail row then dated by that creation. */
+export function recentsTree(all: Iterable<PublicThread>, space: string | undefined, o: RecentsOpts,
+  order: 'activity' | 'creation' = o.filter === 'all' ? 'creation' : 'activity'): RecentRow[] {
   const ws = words(o.q), tags = tagTerms(o.q);
   const hits = (f: PublicThread) => { const n = fold(nameOf(f)); return ws.every(w => n.includes(w)); };
   // A `#tag` matches the row's own tags (a prefix, while it is being typed); its parents stay as context.
   const tagged = (f: PublicThread) => tags.every(t => tagsOf(f).some(x => x.startsWith(t)));
   const pass = (f: PublicThread) => o.filter === 'all' || (o.filter === 'unread' ? o.unread(f) : o.filter === 'mine' ? !!o.mine?.(f) : o.active(f));
   const out: Omit<RecentRow, 'rails' | 'down'>[] = [];
-  for (const b of branches(all, space)) {
+  const bs = branches(all, space);
+  if (order === 'creation') bs.sort((a, b) => createdAt(b.root) - createdAt(a.root) || (a.root.id < b.root.id ? 1 : -1));
+  for (const b of bs) {
     const keep = new Map<number, boolean>(); // row index -> matched itself (false = kept as context)
     const stack: number[] = [];               // index of the ancestor at each depth
     const textOk: boolean[] = [];
@@ -137,7 +146,7 @@ export function recentsTree(all: Iterable<PublicThread>, space: string | undefin
     });
     b.rows.forEach((r, i) => {
       if (!keep.has(i)) return;
-      out.push({ f: r.f, depth: r.depth, at: r.depth ? r.f.updatedAt : b.at, ctx: !keep.get(i), kids: r.depth ? 0 : b.rows.length - 1 });
+      out.push({ f: r.f, depth: r.depth, at: r.depth ? r.f.updatedAt : order === 'creation' ? createdAt(b.root) : b.at, ctx: !keep.get(i), kids: r.depth ? 0 : b.rows.length - 1 });
     });
   }
   return out.map((r, i) => ({ ...r, ...lanes(out, i) }));
@@ -181,10 +190,101 @@ export function nowTree(all: Iterable<PublicThread>, o: Pick<RecentsOpts, 'unrea
   const filter = o.filter ?? 'active';
   const by: Record<RecentsFilter, (f: PublicThread) => boolean> = { all: () => true, active: o.active, unread: o.unread, mine: o.mine ?? (() => false) };
   // A muted space passes no filter, « All » included: only my turns (and the topic they hang from) come from it.
-  const rows = recentsTree(all, undefined, { filter: 'active', q: o.q ?? '', unread: o.unread, active: f => mine(f) || (!muted?.has(f.space) && by[filter](f)) });
+  // All: by the creation of the topics, the newest first, mine not put first (Dec 2026); the others my branches first.
+  const created = filter === 'all';
+  const rows = recentsTree(all, undefined, { filter: 'active', q: o.q ?? '', unread: o.unread, active: f => mine(f) || (!muted?.has(f.space) && by[filter](f)) },
+    created ? 'creation' : 'activity');
   const bs: RecentRow[][] = [];
   for (const r of rows) if (r.depth === 0) bs.push([r]); else bs[bs.length - 1].push(r);
-  const has = (b: RecentRow[]) => b.some(r => !r.ctx && mine(r.f));
+  const has = (b: RecentRow[]) => !created && b.some(r => !r.ctx && mine(r.f));
   const flat = [...bs.filter(has), ...bs.filter(b => !has(b))].flat();
   return flat.map((r, i) => ({ ...r, ...lanes(flat, i) }));
 }
+
+/** « Now › Active » by kind of decision (Dec 2026): what I am to do, in this order, then the turns of
+ *  others; `late` = « En souffrance », folded at the bottom. Read from the thread as the hub sends it, no field of its
+ *  own: approval card, other open card (a question, or a propose / plan / issue card the client cannot see but the
+ *  state says), agent waiting for an action of mine, reply not seen yet. */
+/** `rest` (« For me » only): mine without being a turn (my topic, a mention), at the very bottom by last activity. */
+export type NowKind = 'approve' | 'card' | 'read' | 'action' | 'other' | 'rest';
+export type NowGroupKey = NowKind | 'late';
+/** Order of the groups: the decisions, then « Overdue », then the rest. */
+export const NOW_ORDER: readonly NowGroupKey[] = ['approve', 'card', 'read', 'action', 'other', 'late', 'rest'];
+/** Filters shown as groups (Now and a space's Topics); All and Unread stay a tree. */
+export const GROUPED: readonly RecentsFilter[] = ['active', 'mine'];
+/** Past this, a turn is « late »: its age turns red and it goes to « En souffrance » (an approval excepted). */
+export const LATE_MS = 7 * 86_400_000;
+
+/** Creation time of a hub id: they start with Date.now() in base 36 (hub/src/server.ts `newId`, 8 digits until 2059).
+ *  Null when the id does not look like one (outside 2020 … `max`). */
+export function idTime(id: string | undefined, max: number): number | null {
+  if (!id || !/^[0-9a-z]{8}/.test(id)) return null;
+  const n = parseInt(id.slice(0, 8), 36);
+  return n >= 1_577_836_800_000 && n <= max ? n : null;
+}
+
+/** Kind of an active row: `mine` = Your turn for me (turnof.ts `myTurn`). The hub's order (hub/src/state.ts
+ *  computeState): an open question first, then a waiting outcome before an unseen reply; Your turn with none of them
+ *  = an open card, a `needs:human` label or a dependency to launch, all a decision: « card ». */
+export function nowKind(f: PublicThread, mine: boolean): NowKind {
+  if (!mine) return 'other';
+  if (f.pendingApproval) return 'approve';
+  if (f.pendingAsk) return 'card';
+  if (f.outcome?.kind === 'waiting') return 'action';
+  if (f.unseen) return 'read';
+  return 'card';
+}
+
+/** « Your turn since »: when what I am waited on started (the question's id, the outcome, the end of the turn not
+ *  seen), else the last activity (an open card, someone else's turn). */
+export function turnSince(f: PublicThread, kind: NowKind, now: number): number {
+  const at = kind === 'approve' || kind === 'card' ? idTime(f.pendingAsk, now + 86_400_000)
+    : kind === 'action' ? f.outcome?.at : kind === 'read' ? f.unseen : null;
+  return at || f.updatedAt;
+}
+
+export interface NowItem {
+  f: PublicThread;
+  kind: NowKind;
+  since: number;
+  late: boolean;
+  /** Conversation its branch hangs from (a thread's topic), its subtitle; none for a rail row. */
+  root?: PublicThread;
+}
+export interface NowGroup { key: NowGroupKey; items: NowItem[] }
+
+/** Active or For me (`o.filter`, Active by default) as groups (empty ones left out), each the most recent first (the
+ *  oldest on top hid the new ones; the focus mode keeps its own oldest-first order): the rows of
+ *  `nowTree` (same muted spaces, text and #tag filter), context rows dropped, each conversation once. A space's Topics view passes its own threads only. */
+export function nowGroups(all: Iterable<PublicThread>, o: Pick<RecentsOpts, 'unread' | 'active'> & Partial<Pick<RecentsOpts, 'q' | 'mine' | 'filter'>>,
+  mine: (f: PublicThread) => boolean, now: number, muted?: ReadonlySet<string>): NowGroup[] {
+  const by = new Map<NowGroupKey, NowItem[]>();
+  let root: PublicThread | undefined;
+  for (const r of nowTree(all, { ...o, filter: o.filter === 'mine' ? 'mine' : 'active' }, mine, muted)) {
+    if (r.depth === 0) root = r.f;
+    if (r.ctx) continue;
+    const kind: NowKind = mine(r.f) || o.active(r.f) ? nowKind(r.f, mine(r.f)) : 'rest';
+    const since = kind === 'rest' ? r.f.updatedAt : turnSince(r.f, kind, now);
+    const late = kind !== 'approve' && kind !== 'rest' && now - since > LATE_MS;
+    const key: NowGroupKey = late ? 'late' : kind, list = by.get(key) ?? [];
+    list.push({ f: r.f, kind, since, late, ...(r.depth && root ? { root } : {}) });
+    by.set(key, list);
+  }
+  return NOW_ORDER.filter(k => by.has(k)).map(key => ({ key, items: by.get(key)!.sort((a, b) => oldest(b, a)) }));
+}
+const oldest = (a: NowItem, b: NowItem) => a.since - b.since || (a.f.id < b.f.id ? -1 : 1);
+
+/** The focus mode's queue (« Traiter mes tours »): my decisions group by group, the oldest first in each (not the
+ *  list's order, the most recent first), late ones last, never the turns of others. */
+export const focusQueue = (groups: readonly NowGroup[]): NowItem[] =>
+  groups.flatMap(g => [...g.items].sort(oldest)).filter(x => x.kind !== 'other' && x.kind !== 'rest');
+
+/** The decision shown by the focus mode: `cur` while it still waits, else the next one of the queue as it was when the
+ *  mode started (`ids`) that still waits; null once none is left. */
+export function focusPick(ids: readonly string[], cur: string, waiting: ReadonlySet<string>): string | null {
+  const from = Math.max(0, ids.indexOf(cur));
+  return ids.slice(from).find(id => waiting.has(id)) ?? null;
+}
+/** « Suivant »: the next decision after `cur` in the queue that still waits, null at the end. */
+export const focusNext = (ids: readonly string[], cur: string, waiting: ReadonlySet<string>): string | null =>
+  ids.slice(ids.indexOf(cur) + 1).find(id => waiting.has(id)) ?? null;

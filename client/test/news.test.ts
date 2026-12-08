@@ -31,7 +31,8 @@ test('parseNews: versions newest first, bilingual items, continuation lines, com
 
 test('parseNews: a broken entry fails (the build stops)', () => {
   for (const bad of ['## 0.1\n', '### A | B\nfr: x\nen: y\n', '## 0.1.5\n### A | B\nfr: x\n', '## 0.1.5\nloose text\n',
-    '## 0.1.5\n### A | B\nloose\n', '## 0.1.5\n## 0.1.6\n', '## 0.1.5\n### no bar\n'])
+    '## 0.1.5\n### A | B\nloose\n', '## 0.1.5\n## 0.1.6\n', '## 0.1.5\n### no bar\n',
+    '## 0.1.5\n### A | B\nfr: x{NB}: y\nen: z\n', '## 0.1.5\n### A «{NB}b{NB}» | B\nfr: x\nen: z\n', '## 0.1.5\n### A | B\nfr: x\nen: z\n{TODO}\n'])
     assert.throws(() => parseNews(bad), /docs\/news\.md:\d+/, JSON.stringify(bad));
 });
 

@@ -189,6 +189,25 @@ test('welcome: the first read with a language opens one « Bienvenue » topic fo
   assert.equal(bad.type, 'error');
 });
 
+test('welcome: a space created without an agent claims no topic; once an agent is in charge, the next read opens it (and heals a claimed id with no topic)', async () => {
+  const w = world();
+  w.ms.spaces.bare = { id: 'bare', name: 'Bare', members: ['blair'], trusted: ['blair'], admins: ['blair'], agents: [], names: { blair: 'Blair' }, version: 1 } as any;
+  await startFirstSteps(w.deps, 'bare', 'blair');
+  const [g] = await w.send(BLAIR, 'c-blair', { type: 'firststeps.get', client_id: 'g1', space: 'bare', lang: 'fr' });
+  assert.equal(g.steps.welcome, undefined, 'no agent in charge: nothing to open, nothing claimed');
+  Object.assign(w.ms.spaces.bare, { defaultAgent: 'gaston', agents: ['gaston'] });
+  const [g2] = await w.send(BLAIR, 'c-blair', { type: 'firststeps.get', client_id: 'g2', space: 'bare', lang: 'fr' });
+  assert.ok(g2.steps.welcome && w.ms.threads[g2.steps.welcome], 'the topic exists');
+  const [h] = await w.send(BLAIR, 'c-blair', { type: 'history', thread: g2.steps.welcome });
+  assert.notEqual(h.type, 'error', JSON.stringify(h));
+  // A checklist that claimed an id before the fix (no topic behind it): the next read opens it under that id.
+  const st = await w.steps('bare', 'blair');
+  await w.ms.store.putItem('bare', 'FSTEP', { ...st, version: st.version + 1, welcome: 'ghost1' }, st.version);
+  const [g3] = await w.send(BLAIR, 'c-blair', { type: 'firststeps.get', client_id: 'g3', space: 'bare', lang: 'fr' });
+  assert.equal(g3.steps.welcome, 'ghost1');
+  assert.equal((w.ms.threads.ghost1 as any)?.welcome?.by, 'blair', 'healed: the topic now exists');
+});
+
 test('welcome: no assistant served = the fallback line; a relaunch opens a new topic', async () => {
   const w = world();
   await startFirstSteps(w.deps, 'solo', 'blair');

@@ -5,6 +5,8 @@
 // it covers (`Presence.caps`). Nothing announced (a plugin or bridge older than this) = « capabilities unknown », never
 // « missing »: the client then warns nothing. Pure helpers shared by the hub and the client.
 
+import { PASS_KINDS } from './plugin.ts';
+
 /** A feature of briefling and the tools an agent needs for it (all of them). Order = the order shown. */
 export const AGENT_FEATURES = {
   cards: ['propose_thread', 'ask_choices', 'propose_plan', 'turn_outcome'],
@@ -43,7 +45,8 @@ export function toolsReported(raw: unknown): string[] | undefined {
 /** The features a tool list covers, in order; null = nothing announced (unknown). */
 export function featuresOf(tools: readonly string[] | undefined | null): AgentFeature[] | null {
   if (!tools) return null;
-  const has = new Set(tools);
+  // pass_submit (protocol/plugin.ts PASS_KINDS) stands for the former pass tools it took over, exchange_* among them.
+  const has = new Set(tools.includes('pass_submit') ? [...tools, ...PASS_KINDS] : tools);
   return FEATURE_IDS.filter(f => AGENT_FEATURES[f].every(t => has.has(t)));
 }
 

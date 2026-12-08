@@ -3,7 +3,7 @@
 // Also the flat list ⌘K shows while nothing is typed and the Now view. Same UiKit as the
 // module views, plus what only main.ts knows (thread states, unread marks, how a conversation opens).
 import type { PublicThread } from '../../protocol/frames.ts';
-import { nowTree, parseFilter, RECENTS_FILTERS, rowClass, recentsFlat, recentsTags, recentsTree, recentsUnread, tagHue, tagTerms, tagsOf, toggleTag, type FlatRecent, type RecentRow, type RecentsFilter } from './recents.ts';
+import { focusNext, focusPick, focusQueue, GROUPED, LATE_MS, nowGroups, nowTree, parseFilter, RECENTS_FILTERS, rowClass, recentsFlat, recentsTags, recentsTree, recentsUnread, tagHue, tagTerms, tagsOf, toggleTag, type FlatRecent, type NowGroup, type NowGroupKey, type NowItem, type NowKind, type RecentRow, type RecentsFilter } from './recents.ts';
 import { topicName } from './lounge.ts';
 import { cur } from './patch.ts';
 import type { RowMark } from './spawned.ts';
@@ -20,6 +20,8 @@ export interface RecentsHost {
   active(f: PublicThread): boolean;
   /** « For me » (recents.ts `concernsMe`): my turn, my topic, I wrote in it or was @mentioned. */
   forMe(f: PublicThread): boolean;
+  /** Your turn for me (turnof.ts `myTurn`): a space's Topics view groups Active and For me by it, like Now. */
+  myTurn(f: PublicThread): boolean;
   /** The words of a thread line of the feed (« Your turn », « Milan working »), null = none. */
   label(f: PublicThread): HTMLElement | null;
   /** Full state, for the tooltip of a mark. */
@@ -33,6 +35,8 @@ export interface RecentsHost {
   /** More thread pages to load in the space, and the request of the next one. */
   more(space: string): boolean;
   loadMore(space: string): void;
+  /** Focus mode: the decision's Summary and what it waits for, with its own buttons (main.ts focusBody). */
+  focusBody(f: PublicThread, kind: NowKind): (Node | null)[];
 }
 
 export interface RecentsModule {
@@ -42,7 +46,8 @@ export interface RecentsModule {
   watch(): void;
   /** ⌘K with nothing typed: the rows, then their list. */
   flat(space: string | undefined, limit?: number): FlatRecent[];
-  /** The Now view: the tree of every space, Active only, my turns first (client/src/recents.ts `nowTree`). */
+  /** The Now view: Active = groups by kind of decision (recents.ts `nowGroups`) and the focus mode; the other filters
+   *  the tree of every space (`nowTree`). */
   nowEl(o: NowHooks): HTMLElement;
   /** `keys`: the ⌘1…9 hint of each row (⌘K only: the switcher's rows open on release). */
   flatEl(items: FlatRecent[], sel: number, pick: (i: number) => void, hover: (i: number) => void, allSpaces: boolean, keys?: boolean, label?: string): HTMLElement;
@@ -93,6 +98,27 @@ export function recentsModule(k: UiKit, host: RecentsHost): RecentsModule {
     return rows.length > w.n ? rows.slice(0, w.n) : rows;
   };
   const opts = (filter: RecentsFilter, q: string) => ({ filter, q, unread: host.unread, active: host.active, mine: host.forMe });
+  // Now › Active: « En souffrance » unfolded (per session), and the focus mode (« Traiter mes tours »): the queue as it
+  // was when it started, and the decision on screen (null = the end).
+  let lateOpen = false;
+  let focus: { ids: string[]; cur: string | null } | null = null;
+  const GROUP: Record<NowGroupKey, [Key, Key]> = {
+    approve: ['now_g_approve', 'now_g_approve_hint'], card: ['now_g_card', 'now_g_card_hint'], read: ['now_g_read', 'now_g_read_hint'],
+    action: ['now_g_action', 'now_g_action_hint'], other: ['now_g_others', 'now_g_others_hint'], late: ['now_g_late', 'now_g_late_hint'],
+    rest: ['now_g_rest', 'now_g_rest_hint'] };
+  const asRow = (x: NowItem): RecentRow => ({ f: x.f, depth: 0, at: x.since, ctx: false, kids: 0, rails: [], down: false });
+  const startFocus = (queue: NowItem[]) => { if (!queue.length) return; focus = { ids: queue.map(x => x.f.id), cur: queue[0].f.id }; render(); };
+  const quitFocus = () => { focus = null; render(); };
+  // The last Active queue drawn, for the F key (the listener has no render of its own).
+  let lastQueue: NowItem[] | null = null;
+  // F: the focus mode, from Now › Active only (its button on screen), never while typing; Esc leaves it.
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = e.target as HTMLElement | null;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+    if (focus && e.key === 'Escape' && document.querySelector('[data-k="now-focus"]')) { e.preventDefault(); quitFocus(); return; }
+    if (!focus && (e.key === 'f' || e.key === 'F') && lastQueue?.length && document.querySelector('[data-k="now-focus-btn"]')) { e.preventDefault(); startFocus(lastQueue); }
+  });
 
   /** Round node of a row: a topic is its bubble in a ring, a thread the feed's state mark. */
   const node = (f: PublicThread, cls: string) => f.kind === 'topic'
@@ -108,6 +134,9 @@ export function recentsModule(k: UiKit, host: RecentsHost): RecentsModule {
     node(r.f, `c${r.depth}`));
   const sub = (r: RecentRow) => r.f.kind !== 'topic' ? t('rct_kind_thread') : r.kids ? tn('rct_topic', r.kids) : t('rct_topic_none');
   const when = (at: number, un: boolean) => at ? h('span', { class: `rc-w${un ? ' un' : ''}` }, ago(at)) : null;
+  /** Now › Active: « your turn since », red past LATE_MS (someone else's turn: its last activity, no tooltip). */
+  const since = (g: NowItem) => g.kind === 'rest' ? when(g.since, host.unread(g.f))
+    : h('span', { class: `rc-w${Date.now() - g.since > LATE_MS ? ' late' : ''}`, title: g.kind === 'other' ? undefined : t('now_since', { when: ago(g.since) }) }, ago(g.since));
   /** `#tag` in the filter, or out of it (a pill of a row, a filter of the bar). */
   const flip = (k: keyof typeof F, tag: string) => { F[k].q = toggleTag(F[k].q, tag); render(); };
   /** Pills of a row's tags: inside the row's link, so a tap filters instead of opening the conversation. */
@@ -115,7 +144,8 @@ export function recentsModule(k: UiKit, host: RecentsHost): RecentsModule {
     onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); flip(k, x); },
     onkeydown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); flip(k, x); } } }, x));
 
-  const row = (r: RecentRow, i: number, now?: NowHooks) => {
+  /** `g`: a row of Now › Active's groups (no tree): its topic as subtitle, « your turn since » on the right. */
+  const row = (r: RecentRow, i: number, now?: NowHooks, g?: NowItem) => {
     const k = now ? 'now' : 'rc';
     const un = host.unread(r.f), name = r.f.kind === 'topic' ? topicName(r.f) : r.f.title;
     // Now: the space before the kind on a rail row (every space mixed); a thread's chips with its pills, its « I am
@@ -129,10 +159,11 @@ export function recentsModule(k: UiKit, host: RecentsHost): RecentsModule {
       // A topic's pills on its meta line, a thread's on a line of their own under its title (beside it they cut the
       // title too early on a phone).
       h('span', { class: 'rc-main' }, h('span', { class: 'rc-t' }, name),
-        r.depth === 0 ? h('span', { class: 'rc-s' }, now ? h('b', { class: 'rc-sp' }, spaceName(r.f.space)) : null, now ? ' · ' : null, sub(r), ...chips, ...pills(r.f, k))
+        r.depth === 0 ? h('span', { class: 'rc-s' }, now ? h('b', { class: 'rc-sp' }, spaceName(r.f.space)) : null, now ? ' · ' : null,
+          g ? (g.root ? (g.root.kind === 'topic' ? topicName(g.root) : g.root.title) : t(r.f.kind === 'topic' ? 'rct_kind_topic' : 'rct_kind_thread')) : sub(r), ...chips, ...pills(r.f, k))
           : chips.length || tagsOf(r.f).length ? h('span', { class: 'rc-s rc-tgs' }, ...chips, ...pills(r.f, k)) : null,
         ...wait),
-      h('span', { class: 'rc-end' }, host.label(r.f), when(r.at, un)),
+      h('span', { class: 'rc-end' }, host.label(r.f), g ? since(g) : when(r.at, un)),
       un ? h('span', { class: 'rc-dot', 'aria-hidden': 'true' }) : null,
       now && !r.ctx ? now.menu(r.f) : null);
   };
@@ -164,16 +195,75 @@ export function recentsModule(k: UiKit, host: RecentsHost): RecentsModule {
   const blankKey = (s: { filter: RecentsFilter; q: string }): Key => s.q ? 'rct_none' : s.filter === 'unread' ? 'rct_none_unread' : s.filter === 'mine' ? 'rct_none_mine' : 'rct_none';
 
   function body(space: string) {
-    const rows = recentsTree(host.threads(), space, opts(F.rc.filter, F.rc.q));
     // « + Topic » ends the filter row (alone on its own row above the filters it looked stray).
     const topic = h('button', { class: 'btn ic topic-btn', type: 'button', title: t('new_topic_title', { space: spaceName(space) }), 'aria-label': t('new_topic_title', { space: spaceName(space) }),
       onclick: () => host.newTopic(space) }, icon('messageSquarePlus', 16) as unknown as Node, h('span', {}, t('topic_btn')));
     const head = h('div', { class: 'rc-head' }, ...filterBar('rc', space, topic));
+    if (GROUPED.includes(F.rc.filter)) {
+      // Active and For me as Now's groups (Dec 2026), without its focus mode; the hub's next threads still paged.
+      const groups = nowGroups([...host.threads()].filter(f => f.space === space), opts(F.rc.filter, F.rc.q), host.myTurn, Date.now());
+      const { els, n, cut } = groupRows(groups, undefined, `${space}\n${F.rc.filter}\n${F.rc.q}`);
+      const more = cut || host.more(space) ? h('div', { class: 'rc-more', 'data-k': 'rc-more', 'data-space': space, 'data-grow': cut ? 'rc' : undefined }, t('ex_loading')) : null;
+      return [head, h('div', { class: 'rc-list now-groups', role: 'list' }, ...els,
+        !n && !host.more(space) ? h('div', { class: 'blank', 'data-k': 'rc-blank' }, t(blankKey(F.rc))) : null, more)];
+    }
+    const rows = recentsTree(host.threads(), space, opts(F.rc.filter, F.rc.q));
     const empty = !rows.length && !host.more(space) ? h('div', { class: 'blank', 'data-k': 'rc-blank' }, t(blankKey(F.rc))) : null;
     const shown = windowed('rc', `${space}\n${F.rc.filter}\n${F.rc.q}`, rows), cut = shown.length < rows.length;
     // The sentinel first grows the window, then pages the hub's next threads.
     const more = cut || host.more(space) ? h('div', { class: 'rc-more', 'data-k': 'rc-more', 'data-space': space, 'data-grow': cut ? 'rc' : undefined }, t('ex_loading')) : null;
     return [head, h('div', { class: 'rc-list', role: 'list' }, ...shown.map((r, i) => row(r, i)), empty, more)];
+  }
+
+  /** Now › Active: one block per kind of decision (recents.ts `nowGroups`), « En souffrance » folded at the bottom; or
+   *  the focus mode's card in place of the list. */
+  function groupsEl(o: NowHooks, groups: NowGroup[], flt: HTMLElement, pick: HTMLElement | null, tags: HTMLElement | null, allSpaces: boolean, key: string) {
+    const queue = focusQueue(groups);
+    lastQueue = queue;
+    const btn = queue.length ? h('button', { type: 'button', class: 'btn now-focus-btn', 'data-k': 'now-focus-btn', title: t('now_focus_title'),
+      'aria-keyshortcuts': 'F', onclick: () => startFocus(queue) }, icon('play', 13) as unknown as Node, h('span', {}, t('now_focus'))) : null;
+    const head = h('div', { class: 'rc-head now-head' }, flt, pick || tags || btn ? h('div', { class: 'now-sp-row' }, pick, tags, btn) : null);
+    if (focus) return h('div', { class: 'now-wrap' }, head, focusEl(o, queue));
+    const { els, n, cut } = groupRows(groups, o, key);
+    return h('div', { class: 'now-wrap' }, head,
+      h('div', { class: 'rc-list now-tree now-groups', role: 'list' }, o.top, ...els,
+        !n && (!o.top || !(allSpaces && !F.now.q)) ? h('div', { class: 'blank', 'data-k': 'now-blank' }, t(allSpaces && !F.now.q ? 'now_empty' : 'rct_none')) : null,
+        cut ? h('div', { class: 'rc-more', 'data-k': 'now-more', 'data-grow': 'now' }, t('ex_loading')) : null));
+  }
+
+  /** The groups' titles and rows, windowed like the tree in the order drawn (a folded « En souffrance » draws none):
+   *  Now's (`o`) or a space's Topics view's. */
+  function groupRows(groups: NowGroup[], o: NowHooks | undefined, key: string) {
+    const n = groups.reduce((s, g) => s + g.items.length, 0);
+    const drawn = groups.flatMap(g => g.key === 'late' && !lateOpen ? [] : g.items), shown = new Set(windowed(o ? 'now' : 'rc', `${key}\n${lateOpen}`, drawn));
+    const block = (g: NowGroup) => {
+      const [name, hint] = GROUP[g.key], late = g.key === 'late';
+      const parts = [h('span', {}, t(name)), h('span', { class: 'count' }, String(g.items.length)), h('span', { class: 'now-g-hint' }, t(hint))];
+      const title = late
+        ? h('button', { type: 'button', class: 'group label fold now-g', 'data-k': 'ng:late', 'aria-expanded': String(lateOpen), title: t(lateOpen ? 'fold' : 'unfold'),
+          onclick: () => { lateOpen = !lateOpen; render(); } }, icon(lateOpen ? 'chevronDown' : 'chevronRight', 13) as unknown as Node, ...parts)
+        : h('div', { class: 'group label now-g', 'data-k': `ng:${g.key}` }, ...parts);
+      return [title, ...g.items.filter(x => shown.has(x)).map(x => row(asRow(x), 0, o, x))];
+    };
+    return { els: groups.flatMap(block), n, cut: shown.size < drawn.length };
+  }
+
+  /** « Traiter mes tours »: one decision at a time with Open / Next / Quit, a bar of where it stands in the queue. */
+  function focusEl(o: NowHooks, queue: NowItem[]) {
+    const f = focus!, waiting = new Set(queue.map(x => x.f.id));
+    const id = f.cur === null ? null : focusPick(f.ids, f.cur, waiting), item = id ? queue.find(x => x.f.id === id)! : null;
+    const n = f.ids.length, at = id ? f.ids.indexOf(id) + 1 : n;
+    const next = () => { if (focus && id) { focus.cur = focusNext(focus.ids, id, waiting); render(); } };
+    return h('div', { class: 'now-focus', 'data-k': 'now-focus', role: 'region', 'aria-label': t('now_focus') },
+      h('div', { class: 'now-f-top' }, h('progress', { class: 'mx-bar', max: String(n), value: String(at) }), h('span', { class: 'now-f-of' }, t('now_focus_of', { i: at, n }))),
+      item ? h('div', { class: 'group label now-g' }, h('span', {}, t(GROUP[item.kind][0])), h('span', { class: 'now-g-hint' }, t(GROUP[item.kind][1]))) : null,
+      item ? h('div', { class: 'rc-list now-tree' }, row(asRow(item), 0, o, item)) : h('div', { class: 'blank', 'data-k': 'now-focus-done' }, t('now_focus_done')),
+      // Keyed by the decision: its cards never morph into the next one's (patch.ts matches by data-k).
+      item ? h('div', { class: 'now-f-body', 'data-k': `nfb:${item.f.id}` }, ...host.focusBody(item.f, item.kind)) : null,
+      h('div', { class: 'now-f-act' },
+        item ? h('button', { type: 'button', class: 'btn', 'data-k': 'now-focus-open', onclick: () => host.go(item.f) }, t('now_focus_open')) : null,
+        item ? h('button', { type: 'button', class: 'btn', 'data-k': 'now-focus-next', onclick: next }, t('now_focus_next')) : null,
+        h('button', { type: 'button', class: 'btn', 'data-k': 'now-focus-quit', title: 'Esc', onclick: quitFocus }, t('now_focus_quit'))));
   }
 
   return {
@@ -184,17 +274,18 @@ export function recentsModule(k: UiKit, host: RecentsHost): RecentsModule {
       const pick = h('select', { class: 'now-sp', 'data-k': 'now-sp', 'aria-label': t('now_space'), onchange: (e: Event) => setNowSpace((e.target as HTMLSelectElement).value) },
         h('option', { value: '' }, t('now_space_all')), ...spaces.map(s => h('option', { value: s }, spaceName(s)))) as HTMLSelectElement;
       pick.value = sp;
-      const rows = nowTree(sp ? all.filter(f => f.space === sp) : all, opts(F.now.filter, F.now.q), o.mine, o.muted);
-      const shown = windowed('now', `${sp}\n${F.now.filter}\n${F.now.q}`, rows);
-      // The default view (Active, nothing typed) keeps its own empty line; a filter of mine says so instead.
-      const plain = F.now.filter === 'active' && !F.now.q;
-      const plainNow = plain && !sp;
+      const scope = sp ? all.filter(f => f.space === sp) : all;
       const [flt, tags] = filterBar('now', sp || undefined);
+      if (GROUPED.includes(F.now.filter)) return groupsEl(o, nowGroups(scope, opts(F.now.filter, F.now.q), o.mine, Date.now(), o.muted), flt as HTMLElement,
+        spaces.length > 1 ? pick : null, tags, !sp, `${sp}\n${F.now.filter}\n${F.now.q}`);
+      lastQueue = null;
+      const rows = nowTree(scope, opts(F.now.filter, F.now.q), o.mine, o.muted);
+      const shown = windowed('now', `${sp}\n${F.now.filter}\n${F.now.q}`, rows);
       // The space menu on the line of the tags: next to the search it crushed it in the 360 px column.
       const second = spaces.length > 1 ? h('div', { class: 'now-sp-row' }, pick, tags) : tags;
       return h('div', { class: 'now-wrap' }, h('div', { class: 'rc-head now-head' }, flt, second),
         h('div', { class: 'rc-list now-tree', role: 'list' }, o.top, ...shown.map((r, i) => row(r, i, o)),
-          !rows.length && (!o.top || !plainNow) ? h('div', { class: 'blank', 'data-k': 'now-blank' }, t(plainNow ? 'now_empty' : blankKey(F.now))) : null,
+          !rows.length ? h('div', { class: 'blank', 'data-k': 'now-blank' }, t(blankKey(F.now))) : null,
           shown.length < rows.length ? h('div', { class: 'rc-more', 'data-k': 'now-more', 'data-grow': 'now' }, t('ex_loading')) : null));
     },
     inline: space => body(space),

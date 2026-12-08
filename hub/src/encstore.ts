@@ -16,7 +16,8 @@
 // A write the hub cannot seal (a message of a thread that has no record, a space without `SPACE#/META`) stays clear
 // and is logged `crypt_clear`: there is no space to hold a key, and refusing it would break the write path.
 import { NoSpaceError, openWith, sealWith, type Crypt } from './crypt.ts';
-import type { Store } from './router.ts';
+import type { Store, StoredThread } from './router.ts';
+import { docsOf } from '../../protocol/documents.ts';
 
 /** Mark of a sealed string. Starts with a control character: never the start of text a client or agent typed before
  *  this step (and after it, every such text is sealed in turn, so the mark is never ambiguous for a new row). */
@@ -33,7 +34,7 @@ export const MESSAGE: Spec = ['text', 'ask.options.*', 'ask.items.*.label', 'ask
   'reminder.title', 'reminder.notes', 'reminder.why', 'doc.title', 'newIssue.title', 'newIssue.body',
   'plan.title', 'plan.why', 'plan.context', 'plan.steps.*.title', 'plan.steps.*.brief', 'elevation.reason', 'replyTo.text'];
 export const THREAD: Spec = ['title', 'text', 'last.text', 'heading.text', 'facts.outcome.action', 'outcome.action=facts.outcome.action',
-  'applet.name', 'applet.instruction', 'nextOpened.*.text', 'background.tasks.*.goal', 'after.*.title'];
+  'applet.name', 'applet.instruction', 'nextOpened.*.text', 'background.tasks.*.goal', 'after.*.title', 'docs.*.title', 'lastDoc.title'];
 export const SUMMARY: Spec = ['status', 'decisions.*', 'next_steps.*.who', 'next_steps.*.what', 'waiting_on'];
 export const EVENT: Spec = ['action'];
 export const MEMORY: Spec = ['text', 'title', 'sources.*', 'review.why'];
@@ -45,6 +46,15 @@ export const CORRESPONDENT: Spec = ['name', 'company', 'addrs.*'];
 export const ITEMS: Record<string, Spec> = { LEAD: ['what', 'who', 'fromTitle'], AGENTCARD: ['text'], DOC: ['title'] };
 
 const msgId = (thread: string, id: string) => `MSG#${thread}#${id}`;
+
+/** An old row's `lastDoc` folded into `docs` on the CLEAR row, before sealing: the backends copy the sealed row into the
+ *  SPACE#/THREAD# index through publicThread (docsOf), and a `lastDoc.title` ciphertext moved under `docs.*.title` no
+ *  longer opens (AAD label): the whole space's sync failed (prod, 4 Dec.). Sealed here, it is sealed under its new label. */
+const foldLastDoc = <T extends StoredThread>(t: T): T => {
+  if (!t.lastDoc) return t;
+  const { lastDoc: _, ...rest } = t;
+  return { ...rest, docs: docsOf(t) } as T;
+};
 
 /** Calls `f` on every string at the paths of `spec` in `root` (in place), with its AAD label. */
 function each(root: unknown, spec: Spec, f: (s: string, label: string) => string): void {
@@ -71,23 +81,49 @@ export const clearCount = (x: unknown, spec: Spec) => { let n = 0; each(x, spec,
 
 type SpaceOf = string | null | (() => Promise<string | null>);
 
-export interface EncOpts { log?: (event: string, data: Record<string, unknown>) => void }
+export interface EncOpts {
+  log?: (event: string, data: Record<string, unknown>) => void;
+  /** Cloud hub (aws.ts, KMS_KEY): a write that cannot be sealed is refused (throws) instead of written clear, and a
+   *  read that still finds clear content is logged `crypt_read_clear` (once per row and process), never refused: a
+   *  row left clear must not break the app. Self-hosted (server.ts): off, clear stays accepted. */
+  strict?: boolean;
+}
+
+/** A write the strict (cloud) store refuses: it could not be sealed (no space, or no space record to hold a key). */
+export class CryptClearError extends Error {}
 
 /** Seals and opens rows of one space with the Crypt. Exported for the code below the Store that reads sealed rows on
  *  its own (aws.ts search delta). */
 export class Sealer {
-  private crypt: Crypt; private log: NonNullable<EncOpts['log']>;
+  private crypt: Crypt; private log: NonNullable<EncOpts['log']>; private strict: boolean;
+  private seenClear = new Set<string>();
   constructor(crypt: Crypt, o: EncOpts = {}) {
     this.crypt = crypt;
     this.log = o.log ?? ((e, d) => console.warn(e, JSON.stringify(d)));
+    this.strict = !!o.strict;
+  }
+  /** Not sealable: refused when strict, else written clear and logged. */
+  private clear<T>(x: T, data: Record<string, unknown>): T {
+    if (this.strict) throw new CryptClearError(`crypt: refused to write ${data.ident} in clear (${data.why})`);
+    this.log('crypt_clear', data);
+    return x;
+  }
+  /** Strict: a read that finds clear content, logged once per row (bounded). */
+  private readClear(ident: string, spec: Spec, x: unknown) {
+    if (!this.strict || this.seenClear.has(ident)) return;
+    const n = clearCount(x, spec);
+    if (!n) return;
+    if (this.seenClear.size > 5000) this.seenClear.clear();
+    this.seenClear.add(ident);
+    this.log('crypt_read_clear', { ident, fields: n });
   }
   /** A sealed copy of `x` (never `x` itself: the caller keeps using its object), or `x` unchanged when it cannot be. */
   async seal<T>(space: string | null, ident: string, spec: Spec, x: T): Promise<T> {
     if (!x) return x;
-    if (!space) { this.log('crypt_clear', { ident, why: 'no_space' }); return x }
+    if (!space) return this.clear(x, { ident, why: 'no_space' });
     let key: Buffer;
     try { key = await this.crypt.dataKey(space, true) }
-    catch (e) { if (e instanceof NoSpaceError) { this.log('crypt_clear', { ident, space, why: 'no_space_record' }); return x } throw e }
+    catch (e) { if (e instanceof NoSpaceError) return this.clear(x, { ident, space, why: 'no_space_record' }); throw e }
     const y = structuredClone(x);
     each(y, spec, (s, label) => s === '' ? s : ENC + sealWith(key, space, ident, label, s));
     return y;
@@ -103,6 +139,7 @@ export class Sealer {
   /** `x` with its sealed strings opened (a copy), or `x` itself when none is sealed (no key fetched, no space looked
    *  up). Throws when a sealed string does not open: never hands out a tampered or misplaced value. */
   async open<T>(space: SpaceOf, ident: string, spec: Spec, x: T): Promise<T> {
+    if (x) this.readClear(ident, spec, x);
     if (!x || !marked(x, spec)) return x;
     const sp = typeof space === 'function' ? await space() : space;
     if (!sp) throw new Error(`crypt: no space to open ${ident}`);
@@ -144,7 +181,7 @@ export function encryptedStore(inner: Store, crypt: Crypt, o: EncOpts = {}): Sto
 
   const over: Partial<Store> = {
     async getThread(id) { const t = await inner.getThread(id); return t && openThread(t) },
-    async putThread(t, expected) { remember(t); return inner.putThread(await z.seal(t.space, `THREAD#${t.id}`, THREAD, t), expected) },
+    async putThread(t, expected) { remember(t); return inner.putThread(await z.seal(t.space, `THREAD#${t.id}`, THREAD, foldLastDoc(t)), expected) },
     async pageThreads(space, limit, after) { const r = await inner.pageThreads(space, limit, after); return { ...r, threads: await all(r.threads, openThread) } },
     async activeThreads(space) { return all(await inner.activeThreads(space), openThread) },
     async threadsByIds(space, ids) { return all(await inner.threadsByIds(space, ids), openThread) },

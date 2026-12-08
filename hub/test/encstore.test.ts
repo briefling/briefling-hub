@@ -12,7 +12,7 @@ import { storeContract } from './store-contract.ts';
 import { memStore } from './memstore.ts';
 import { openSqliteStore } from '../src/sqlite.ts';
 import { Crypt, fileMasterKey, type KeyStore } from '../src/crypt.ts';
-import { ENC, encryptedStore, isSealed } from '../src/encstore.ts';
+import { ENC, encryptedStore, isSealed, Sealer, THREAD, CryptClearError } from '../src/encstore.ts';
 import { sealSnapshot, openSnapshot, SNAP_MAGIC } from '../src/searchsnap.ts';
 import type { Store } from '../src/router.ts';
 
@@ -101,7 +101,7 @@ function promises(name: string, open: () => Promise<Raw>) {
 
   test(`${name} › a new thread and its message hold no clear text; the hub reads them clear`, async () => {
     const sp = await space(), th = uid('t'), id = mid(1);
-    assert.equal(await s.putThread(thread(th, sp, { kind: 'topic', text: SECRET, last: { author: 'blair', text: SECRET, at: 1 }, heading: { text: SECRET, by: { kind: 'agent', id: 'gaston' }, at: 1 } }), null), true);
+    assert.equal(await s.putThread(thread(th, sp, { kind: 'topic', text: SECRET, last: { author: 'blair', text: SECRET, at: 1 }, heading: { text: SECRET, by: { kind: 'agent', id: 'gaston' }, at: 1 }, docs: [{ id: 'd2', title: SECRET, format: 'html', version: 1, size: 3, msg: 'm2', at: 2 }, { id: 'd1', title: `Plan ${SECRET}`, format: 'md', version: 1, size: 3, msg: 'm1', at: 1 }] }), null), true);
     const card = { ask: { id: 'q', options: [SECRET, 'Non'], items: [{ label: 'Choix', q: SECRET, options: [SECRET, 'B'] }] },
       propose: { title: SECRET, status: 'open', by: 'gaston', brief: SECRET, context: SECRET },
       plan: { title: SECRET, steps: [{ title: SECRET, brief: SECRET }], by: 'gaston', status: 'open' }, newIssue: { repo: 'o/r', title: SECRET, body: SECRET, by: 'gaston', status: 'open' },
@@ -126,7 +126,7 @@ function promises(name: string, open: () => Promise<Raw>) {
     assert.deepEqual(got, { ...rawMsg, ...card, text: SECRET, ask: { ...rawMsg!.ask, ...card.ask } });
     assert.equal((await s.lastMessages(th, 5))[0].plan!.steps[0].brief, SECRET);
     const t = await s.getThread(th);
-    assert.equal(t!.title, `Titre ${SECRET}`); assert.equal(t!.last!.text, SECRET); assert.equal(t!.heading!.text, SECRET); assert.equal(t!.facts.outcome!.action, `Relis ${SECRET}`);
+    assert.equal(t!.title, `Titre ${SECRET}`); assert.equal(t!.last!.text, SECRET); assert.deepEqual(t!.docs!.map(d => d.title), [SECRET, `Plan ${SECRET}`], 'every document\'s title'); assert.equal(t!.heading!.text, SECRET); assert.equal(t!.facts.outcome!.action, `Relis ${SECRET}`);
     const page = (await s.pageThreads(sp, 10, null)).threads[0];
     assert.equal(page.title, `Titre ${SECRET}`); assert.equal(page.outcome!.action, `Relis ${SECRET}`, 'the index copy of facts.outcome opens');
     assert.equal((await s.listThreads(sp, 0))[0].title, `Titre ${SECRET}`);
@@ -164,6 +164,24 @@ function promises(name: string, open: () => Promise<Raw>) {
     await s.upsertMessage(msg(th, id, { rev: 1, text: `${SECRET} 2` }));
     assert.ok(isSealed((await b.inner.getMessage(th, id))!.text));
     assert.equal((await s.getMessage(th, id))!.text, `${SECRET} 2`);
+  });
+
+  test(`${name} › an old row whose lastDoc is sealed: the next write reseals it as docs[0], and the space's index opens`, async () => {
+    // Prod, 4 Dec.: the index row SPACE#/THREAD# got the ciphertext of `lastDoc.title` under `docs.*.title` (publicThread
+    // of a sealed row), `open` threw and the whole space's sync failed.
+    const sp = await space(), th = uid('t');
+    const old = { id: 'd0', title: SECRET, format: 'md', version: 1, size: 3, msg: 'm0' };
+    const sealed = await new Sealer(new Crypt(b.inner, master), { log: () => {} }).seal(sp, `THREAD#${th}`, THREAD, thread(th, sp, { lastDoc: old }));
+    await b.inner.putThread(sealed, null);
+    const t = await s.getThread(th);
+    assert.equal(t!.lastDoc!.title, SECRET, 'the old row opens');
+    assert.equal(await s.putThread({ ...t!, title: 'Renommé', version: 2 }, 1), true);
+    const raw: any = await b.inner.getThread(th);
+    assert.deepEqual(['lastDoc' in raw, raw.docs?.length, isSealed(raw.docs?.[0]?.title)], [false, 1, true], 'META: lastDoc folded into docs, sealed');
+    const listed = await s.listThreads(sp, 0);
+    assert.deepEqual(listed.map(x => x.docs?.map(d => d.title)), [[SECRET]], 'the index opens (sync)');
+    assert.deepEqual((await s.pageThreads(sp, 10, null)).threads.map(x => x.docs?.[0].title), [SECRET]);
+    assert.deepEqual((await s.getThread(th))!.docs, [old]);
   });
 
   test(`${name} › summary, memory, lead, agent card, exchange, mail, correspondent, event: sealed, read clear`, async () => {
@@ -224,6 +242,30 @@ function promises(name: string, open: () => Promise<Raw>) {
     await s.putThread(thread(th, uid('nospace')), null);
     assert.deepEqual(logs.map(l => [l.event, l.data.why]), [['crypt_clear', 'no_space'], ['crypt_clear', 'no_space_record']]);
     assert.equal((await b.inner.getThread(th))!.title, `Titre ${SECRET}`);
+  });
+
+  test(`${name} › strict (cloud): an unsealable write is refused, a clear row still reads and is logged once`, async () => {
+    const strictLogs: { event: string; data: any }[] = [];
+    const st = encryptedStore(b.inner, new Crypt(b.inner, master), { strict: true, log: (event, data) => strictLogs.push({ event, data }) });
+    const orphan = uid('orphan');
+    await assert.rejects(st.upsertMessage(msg(orphan, mid(40))), CryptClearError);
+    assert.equal(await b.inner.getMessage(orphan, mid(40)), null, 'nothing written');
+    const th = uid('t');
+    await assert.rejects(st.putThread(thread(th, uid('nospace')), null), CryptClearError);
+    assert.equal(await b.inner.getThread(th), null, 'nothing written');
+    // A row left clear (written before, or by the raw backend): read as it is, logged once.
+    const sp = await space(), th2 = uid('t');
+    await b.inner.putThread(thread(th2, sp), null);
+    await b.inner.upsertMessage(msg(th2, mid(41), { text: `ancien ${SECRET}` }));
+    assert.equal((await st.getMessage(th2, mid(41)))!.text, `ancien ${SECRET}`);
+    assert.equal((await st.getMessage(th2, mid(41)))!.text, `ancien ${SECRET}`);
+    assert.equal((await st.getThread(th2))!.title, `Titre ${SECRET}`);
+    assert.deepEqual(strictLogs.map(l => [l.event, l.data.ident]), [['crypt_read_clear', `MSG#${th2}#${mid(41)}`], ['crypt_read_clear', `THREAD#${th2}`]]);
+    // A sealed row: no log.
+    strictLogs.length = 0;
+    await st.upsertMessage(msg(th2, mid(42)));
+    assert.equal((await st.getMessage(th2, mid(42)))!.text, SECRET);
+    assert.deepEqual(strictLogs.filter(l => l.data.ident === `MSG#${th2}#${mid(42)}`), []);
   });
 
   test(`${name} › search reads the clear texts and titles`, async () => {

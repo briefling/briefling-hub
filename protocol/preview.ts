@@ -23,6 +23,7 @@
 // The viewer gathers its candidates BEFORE sending the offer (complete offer, capped by PREVIEW_GATHER_MS): the
 // plugin hands the offer to the peer process once, through its stdin (Hermes sandboxes give no live stdin).
 // agent  preview.stop {thread, msg}             -> the line goes off (status off); the plugin also kills its open peers.
+// lead   preview.end {thread, msg}              -> the same, and the agent gets preview.stop {thread, msg} (« Active previews »)
 
 /** Shared port: an unprivileged TCP port of the agent's 127.0.0.1. */
 export const PREVIEW_PORT_MIN = 1024;
@@ -52,6 +53,26 @@ export type PreviewStatus = 'on' | 'off';
 export interface PreviewLine { agent: string; port?: number; device?: string; voice?: true; label: string; status: PreviewStatus;
   /** The live visitor link of this line (« Visitor link » below): until when, made by which lead. Never the token. */
   visitor?: { until: number; by: string } }
+
+// ---------------------------------------------------------------- Active previews of a conversation (Dec 2026)
+// `Thread.previews`: one entry per preview line still on, kept by the hub (share adds it, stop / gone / a lead's
+// `preview.end` drops it), so the client pins a banner per active preview above the messages even when the line is out
+// of the loaded window. Not activity (never moves `updatedAt`). A lead's `preview.end {thread, msg}` turns the line off
+// like the agent's preview.stop, and the hub sends the agent `preview.stop {thread, msg}` so its plugin forgets the
+// share and kills its open peers.
+/** One active preview: the line's id and what it shows (copied from its PreviewLine). */
+/** `at`: when the line went on (hub time), to sort the open bar; missing on a pin written before Dec 2026. */
+export interface PreviewPin { msg: string; agent: string; port?: number; device?: string; voice?: true; label: string; at?: number }
+/** Bound of the list (an agent sharing in a loop): the oldest goes first. */
+export const PREVIEW_PINS_MAX = 8;
+/** The pin of `line` (msg id) and its PreviewLine. */
+export const previewPin = (msg: string, p: PreviewLine): PreviewPin => ({ msg, agent: p.agent, label: p.label,
+  ...(p.voice ? { voice: true as const } : p.device !== undefined ? { device: p.device } : { port: p.port }) });
+/** `pins` with `pin` added last (replacing the same line), at most PREVIEW_PINS_MAX. */
+export const withPin = (pins: PreviewPin[] | undefined, pin: PreviewPin): PreviewPin[] =>
+  [...(pins ?? []).filter(x => x.msg !== pin.msg), pin].slice(-PREVIEW_PINS_MAX);
+/** `pins` without the line `msg`. */
+export const withoutPin = (pins: PreviewPin[] | undefined, msg: string): PreviewPin[] => (pins ?? []).filter(x => x.msg !== msg);
 
 // ---------------------------------------------------------------- Visitor link (Nov 2026)
 // A lead hands ONE web or screen preview to someone without a briefling account (a customer on the phone): the card's

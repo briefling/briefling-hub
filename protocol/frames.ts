@@ -10,7 +10,7 @@ import type { FlowDef, FlowState } from './flowcfg.ts';
 import type { BoardSync, BoardWrite } from './boardsync.ts';
 import type { BundleFile, BundleTarget, FlowSource, FlowTeam } from './flowteam.ts';
 import type { BOARD_OPS, BoardItem } from './flowboard.ts';
-import type { SecretKind, SecretLine } from './secret.ts';
+import type { SecretKind, SecretLine, SecretOfferKind } from './secret.ts';
 import type { Routine, RoutineDraft } from './routines.ts';
 import type { Applet, AppletCard, AppletDraft, AppletResult, AppletRunInfo, AppletValue } from './applets.ts';
 import type { Correspondent, Exchange, ExchangeConfig, ExchangeMail, ExchangeRequest, ExchangeSummary, MailIn, RequestSide } from './exchanges.ts';
@@ -24,15 +24,15 @@ import type { Reminder, ReminderCard, ReminderList } from './reminders.ts';
 import type { Lead } from './leads.ts';
 import type { AgentCard } from './agentcard.ts';
 import type { LogLine } from './logs.ts';
-import type { AgentSkill, IndexedSkill, SkillFileError, SpaceSkill } from './skills.ts';
+import type { AgentPendingSkill, AgentSkill, IndexedSkill, SkillFileError, SpaceSkill } from './skills.ts';
 import type { GitlabStatus } from './gitlab.ts';
 import type { GhProjectState } from './ghproject.ts';
 import type { ExportInfo, ExportPart } from './export.ts';
 import type { FirstSteps } from './firststeps.ts';
 import type { WelcomeLang, WelcomeLine, WelcomeMark } from './welcome.ts';
-import type { IceServer, PreviewError, PreviewLine } from './preview.ts';
+import type { IceServer, PreviewError, PreviewLine, PreviewPin } from './preview.ts';
 import type { LastSeen, Presence, PresenceState } from './presence.ts';
-import type { DocCard, DocInfo, DocVersion } from './documents.ts';
+import type { DocCard, DocInfo, DocPin, DocVersion } from './documents.ts';
 
 export const PROTOCOL = 'briefling.v2';
 export const MAX_TEXT = 32_000;
@@ -129,7 +129,7 @@ export interface PushSub { endpoint: string; keys: { p256dh: string; auth: strin
 /** `badge`: the recipient's Your turn total over all their spaces at send time (app icon badge, `isMyTurn`). */
 /** `msg`: the message the notification is about (a new message, or the agent's last answer for Your turn): a click
  *  scrolls to it and flashes it, like a search result. */
-export interface PushPayload { title: string; body: string; space: string; thread?: string; msg?: string; view?: 'memory' | 'radar' | 'reminders' | 'join'; badge?: number }
+export interface PushPayload { title: string; body: string; space: string; thread?: string; msg?: string; view?: 'memory' | 'radar' | 'reminders' | 'join' | 'pilots'; badge?: number }
 /** Levels of a topic's family walked through `spawned` (topic → thread → thread opened from it …): Lounge card rows,
  *  pin bar counts and the hub's sync join. A bound, not a product limit: deeper ones are left out. */
 export const FAMILY_DEPTH = 4;
@@ -717,6 +717,12 @@ export interface Thread {
   // A trusted human asked to stop the running turn (`turn.stop`, `by`, hub time `at`): the client shows « stop
   // requested » until the agent confirms with its turn end, which clears it (a new turn start does too).
   stopping?: { by: string; at: number };
+  // Active previews of this conversation (protocol/preview.ts « Active previews »): one per preview line still on, kept
+  // by the hub, pinned as banners above the messages. Not activity (never moves `updatedAt`). Missing = none.
+  previews?: PreviewPin[];
+  // Every document of this conversation, latest written first (protocol/documents.ts « Documents of a conversation »):
+  // shown in the open bar above the messages even when its card is out of the loaded window. Not activity. Missing = none.
+  docs?: DocPin[];
   // CI follow-up: latest state per repo of the commits the agent declared (see CiVerdict). Missing = never followed.
   ci?: CiPill[];
   // Background work the agent declared (sub-agents, processes it gets notified of), see Background. Missing = none.
@@ -949,7 +955,7 @@ export type ClientFrame =
   | { v: 2; type: 'admin.spaces' }
   | { v: 2; type: 'pilots.list'; client_id: string } | { v: 2; type: 'pilots.accept'; client_id: string; id: string }
   // Platform console (hub/src/platform.ts, global admins): list = accounts and spaces without content; account = validate
-  // and set the quota (absent = unlimited); repoOrgs = the orgs validated for a space; archive = archive or bring back.
+  // and set the quota ({} = unlimited, absent = kept, DEFAULT_QUOTA_SPACES on a first validation); repoOrgs = the orgs validated for a space; archive = archive or bring back.
   | { v: 2; type: 'platform.list'; client_id: string }
   | { v: 2; type: 'platform.account'; client_id: string; user: string; validated: boolean; quota?: { spaces?: number } }
   | { v: 2; type: 'platform.repoOrgs'; client_id: string; space: string; version: number; repoOrgs: string[] }
@@ -1302,7 +1308,7 @@ export type ClientFrame =
   // `skills.entries` while `more` (every version, newest first). skill.decide: approve / reject a proposal (memory
   // reviewers, canReview), archive / restore and approve an update (trusted humans); publishing a version archives the
   // published one of the same name. Reply `skill.entry`. Changes go to the space as `skill.updated`. Errors: forbidden,
-  // not_found, stale, bad_action, skills_full.
+  // not_found, stale, bad_action, skills_full, reserved. The list starts with the built-in skill (`builtin`, not stored).
   | { v: 2; type: 'skill.list'; client_id?: string; space: string }
   | { v: 2; type: 'skill.decide'; client_id: string; space: string; id: string; version: number; action: MemoryAction }
   | { v: 2; type: 'lead.delete'; client_id: string; space: string; id: string }
@@ -1350,6 +1356,10 @@ export type ClientFrame =
   | { v: 2; type: 'secret.key'; client_id: string; thread: string; agent: string }
   | { v: 2; type: 'secret.send'; client_id: string; thread: string; agent: string; key: string; name: string; kind: SecretKind;
       epk: string; iv: string; ct: string }
+  // Reveal a secret an agent offered me (line `msg` of `thread`, `secret.to` = me; hub/src/secretoffer.ts): `epk` = the
+  // ephemeral public key of this tab. Answered later by `secretoffer.sealed` (same client_id), or an error `secret_gone`
+  // (revealed, expired, gateway restarted), `not_connected` (agent offline: try again), `forbidden`.
+  | { v: 2; type: 'secretoffer.reveal'; client_id: string; thread: string; msg: string; epk: string }
   // Agent web preview (protocol/preview.ts). preview.open: a trusted human of the space opens the preview line `msg`
   // (status on) of `thread`; answered `preview.ready` (session + this viewer's TURN credentials). Errors: forbidden,
   // not_shared, not_connected, preview_off. preview.offer: the viewer's complete offer (candidates gathered), relayed to
@@ -1363,6 +1373,10 @@ export type ClientFrame =
   // token, to this connection only. preview.unvisitor revokes it, answered `ack`. Errors: forbidden, not_shared.
   | { v: 2; type: 'preview.visitor'; client_id: string; thread: string; msg: string; minutes?: number }
   | { v: 2; type: 'preview.unvisitor'; client_id: string; thread: string; msg: string }
+  // « Stop » of an active preview's banner (protocol/preview.ts « Active previews »): a trusted human turns the line
+  // `msg` of `thread` off, its visitor link dies, and the agent gets `preview.stop`. Answered `ack`. Errors: forbidden,
+  // not_shared.
+  | { v: 2; type: 'preview.end'; client_id: string; thread: string; msg: string }
   // Edit one's own last message (rules in `protocol/edit.ts`, refusal = its `EditBlock` code). `rev` = the message's
   // `rev` as read (0 if none): a stale one is refused `stale`. While the agent works the hub refuses `busy`: stop it
   // first and wait for its turn end. Answered by `ack`; the edited text is delivered to the agent again (trusted
@@ -1438,6 +1452,12 @@ export type InstanceFrame =
   | { v: 2; type: 'subscribe'; spaces?: string[]; plugin?: { version: string; secret_key?: string; voice?: true; updated_from?: string; update?: UpdateBlock; cache_ttl?: string; no_uns?: string[]; flow_auto?: true; uns?: string[] } } // no_uns: its flow agents with no unstrikeable state file (§ 14); flow_auto: it runs a flow with no BRIEFLING_FLOW entry for the agents piloted by default, uns = its agents with a state file (§ 15) // updated_from: first connection after a self-update; cache_ttl: Hermes' prompt_caching.cache_ttl
   // The plugin wrote (ok) or could not decrypt/store a secret it was handed (`secret.deliver`).
   | { v: 2; type: 'secret.received'; thread: string; id: string; ok: boolean }
+  // Tool `secret_offer` (hub/src/secretoffer.ts): offers a secret the plugin holds to trusted human `to` (id or name),
+  // `key` = the plugin's current public key. Answered `secretoffer.offered` (the line, `to` resolved to an id).
+  | { v: 2; type: 'secretoffer.offer'; client_id: string; thread: string; name: string; kind: SecretOfferKind; to: string; key: string;
+      /** kind `file` only: its download name (SECRET_FILE_RE). */ file?: string }
+  // Answer to `secretoffer.request`: the value sealed for its `epk` (ok), or `code` gone (no longer held) / refused.
+  | { v: 2; type: 'secretoffer.sealed'; thread: string; id: string; req: string; conn: string; ok: boolean; key?: string; iv?: string; ct?: string; code?: string }
   // Agent web preview (protocol/preview.ts). preview.share: the agent (`agent`, served by this instance and in the
   // thread's space) shares 127.0.0.1:`port` in `thread`; the hub posts the line and answers `preview.shared` with its id
   // (`client_id` echoed). preview.stop: that line goes off. preview.answer / candidate / failed: the agent's peer for
@@ -1593,10 +1613,12 @@ export type InstanceFrame =
   // empty, too_big, too_many_versions, no_storage, stale.
   | { v: 2; type: 'doc.write'; client_id: string; thread: string; doc?: string; title: string; format: 'md' | 'html'; text: string }
   | { v: 2; type: 'doc.read'; client_id: string; thread: string; doc: string; version?: number }
-  // Skills of a space (protocol/skills.ts). skill.read: one published skill whole (`name`), or the index of all of
-  // them (no name); same gates as memory.read. skill.propose: a new skill or a new version of a published name (the
-  // conversation's space only, same turn gate as memory.propose), always waiting for a human. Replies `skill.result` /
-  // `skill.proposed`. Errors: no_turn, forbidden, not_found, bad_frame, skills_full, queue_full, unknown_tag.
+  // Skills of a space (protocol/skills.ts). skill.read: one published skill whole (`name`) with the proposals of that
+  // name still waiting, or the index of all of them (no name); same gates as memory.read. skill.propose: a new skill or
+  // a new version of a published name (the conversation's space only, same turn gate as memory.propose), always
+  // waiting for a human; it archives the proposals of that name already waiting (one card per name). Replies `skill.result` /
+  // `skill.proposed`. Errors: no_turn, forbidden, not_found, bad_frame, skills_full, queue_full, unknown_tag, reserved
+  // (the built-in skill's name, protocol/skills.ts BUILTIN_SKILL_NAME).
   | { v: 2; type: 'skill.read'; client_id: string; thread: string; name?: string; space?: string }
   | { v: 2; type: 'skill.propose'; client_id: string; thread: string; name: string; description: string; text: string; tags?: string[]; sources?: string[] }
   // Project memory (protocol/memory.ts), during a turn triggered by a trusted human, threads and topics.
@@ -1801,7 +1823,7 @@ export type HubFrame =
   // of a list written on the agent host; updated by `allowed` on every settings save.
   // `me`: the human's hub user id (a standalone server with OIDC: not the provider's `sub`, the client cannot read it in its token).
   // create: not a global admin, but may create a space now (validated account under its quota, hub/src/accounts.ts)
-  | { v: 2; type: 'subscribed'; spaces: string[]; denied: string[]; list?: SpaceInfo[]; admin?: boolean; create?: true; me?: string; allowed?: Record<string, string[]>; approvals?: Record<string, Record<string, ApprovalPush>>
+  | { v: 2; type: 'subscribed'; spaces: string[]; denied: string[]; list?: SpaceInfo[]; admin?: boolean; /** Global admin: pilot requests still `to_qualify` (badge of Platform › Requests). */ pilotsPending?: number; create?: true; me?: string; allowed?: Record<string, string[]>; approvals?: Record<string, Record<string, ApprovalPush>>
       release?: { version: string; commit: string }; joined?: { space: string; by: string }[] } // release: instances only, the plugin release this hub was deployed with (self-update); joined: humans, the invitations by e-mail this sign-in consumed (space, inviter's name there)
   // release (instances behind it, once per `npm run deploy`, hub/src/release.ts): same as `subscribed.release`, without
   // waiting for the next connection. Plugins up to 0.3.84 ignore it and get the release at their next reconnection.
@@ -1967,9 +1989,11 @@ export type HubFrame =
   | { v: 2; type: 'skills.entries'; space: string; skills: SpaceSkill[]; more: boolean }
   | { v: 2; type: 'skill.entry'; client_id: string; skill: SpaceSkill }
   | { v: 2; type: 'event'; event: 'skill.updated'; data: SpaceSkill }
-  // Answer of skill.read: the skill (`name`), or `index` (no name). Of skill.propose: the version proposed.
-  | { v: 2; type: 'skill.result'; client_id: string; space: string; skills: AgentSkill[]; index?: (IndexedSkill & { tags?: string[] })[] }
-  | { v: 2; type: 'skill.proposed'; client_id: string; id: string; name: string; status: SpaceSkill['status']; update?: true }
+  // Answer of skill.read: the published skill (`name`, none if only proposals wait) and the proposals of that name
+  // waiting for a human (`pending`, newest first, at most SKILL_READ_PENDING_MAX; `pending_more` = left out), or
+  // `index` (no name). Of skill.propose: the version proposed (`superseded` = proposals of that name it archived).
+  | { v: 2; type: 'skill.result'; client_id: string; space: string; skills: AgentSkill[]; pending?: AgentPendingSkill[]; pending_more?: number; index?: (IndexedSkill & { tags?: string[] })[] }
+  | { v: 2; type: 'skill.proposed'; client_id: string; id: string; name: string; status: SpaceSkill['status']; update?: true; superseded?: number }
   | { v: 2; type: 'event'; event: 'lead.updated'; data: { space: string; leads?: Lead[]; removed?: string[] } }
   | { v: 2; type: 'event'; event: 'reminder.updated'; data: { space: string; lists?: ReminderList[]; reminders?: Reminder[]; removed?: string[]; removedLists?: string[] } }
   // The space's routines changed (saved, deleted, run): every member's open tab (Reminders view, tile Routines).
@@ -2120,6 +2144,13 @@ export type HubFrame =
       kind: SecretKind; epk: string; iv: string; ct: string }
   // Answer to `secret.key`: the agent's current public key.
   | { v: 2; type: 'secret.key'; client_id: string; agent: string; key: string }
+  // Secret offered by an agent (hub/src/secretoffer.ts). To the agent: its offer is posted (`msg_id` = the line, `to`
+  // = the human's id, `to_name` their name). To the instance holding it: human `from` reveals line `id`, seal the value
+  // for `epk` and echo `req` and `conn`. To that human's tab: the sealed value (`client_id` of its reveal).
+  | { v: 2; type: 'secretoffer.offered'; client_id: string; msg_id: string; to: string; to_name: string }
+  | { v: 2; type: 'secretoffer.request'; id: string; req: string; conn: string; space: string; thread: string; agent: string;
+      from: string; name: string; kind: SecretOfferKind; epk: string }
+  | { v: 2; type: 'secretoffer.sealed'; client_id: string; msg: string; key: string; iv: string; ct: string }
   // Agent web preview (protocol/preview.ts). To the agent: preview.shared answers preview.share / preview.stop (`msg` =
   // the line); preview.offer opens a session on its share `port` of `thread` (`ice` = the agent's own TURN credentials);
   // preview.close: the viewer left. To the viewer: preview.ready answers preview.open (`ice` = its TURN credentials,
@@ -2130,6 +2161,8 @@ export type HubFrame =
   // `max_s`: a visitor's session, seconds left before its link's deadline: the peer stops then.
   | { v: 2; type: 'preview.offer'; session: string; space: string; thread: string; msg: string; port?: number; device?: string; voice?: true; sdp: string; ice: IceServer[]; max_s?: number }
   | { v: 2; type: 'preview.close'; session: string }
+  // To the agent: a lead stopped its share's line `msg` (`preview.end`): forget the share, kill its open peers.
+  | { v: 2; type: 'preview.stop'; thread: string; msg: string }
   // `until`: a visitor's session, the link's deadline (ms).
   | { v: 2; type: 'preview.ready'; client_id: string; session: string; thread: string; msg: string; port?: number; device?: string; voice?: true; label: string; ice: IceServer[]; until?: number }
   // Answer to preview.visitor: the token of the new link (protocol/preview.ts), shown to that lead only.

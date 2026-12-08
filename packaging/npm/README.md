@@ -39,7 +39,7 @@ settings; by default the agents it launches may edit files, run commands and cal
 `BRIEFLING_OIDC_ISSUER`, `BRIEFLING_OIDC_ADMINS`, `BRIEFLING_URL`. Without OIDC the server only listens on 127.0.0.1.
 Content and files are encrypted under a master key (`BRIEFLING_MASTER_KEY` or `--master-key FILE`; by default
 `master.key` in the data folder): keep it apart and back it up, losing it loses the content.
-The source is at https://github.com/briefling/base.
+The source is at https://github.com/briefling/briefling-hub.
 
 ## What it leaves out
 

@@ -1,11 +1,14 @@
 // Pilot sign-up Lambda (hub/src/pilot.ts), behind the app's CloudFront only (`/api/pilot`, Function URL with IAM auth
-// signed by the distribution's OAC: no other way in). Its role may write two key families of the table, nothing else.
+// signed by the distribution's OAC: no other way in). Its role may write two key families of the table and queue a push
+// job, nothing else.
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { SQSClient, SendMessageCommand } from '@aws-sdk/client-sqs';
 import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { handlePilot, type PilotDb } from '../pilot.ts';
 
 const TABLE = process.env.TABLE!;
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const sqs = new SQSClient({});
 
 const db: PilotDb = {
   async bump(key, max, ttl) {
@@ -18,6 +21,10 @@ const db: PilotDb = {
   },
   async put(item) {
     await doc.send(new PutCommand({ TableName: TABLE, Item: item, ConditionExpression: 'attribute_not_exists(pk)' }));
+  },
+  // The global admins' push (hub/src/pilotadmin.ts pilotAdmin.push): the id only, the Push Lambda reads the rest.
+  async notify(id) {
+    if (process.env.PUSH_QUEUE_URL) await sqs.send(new SendMessageCommand({ QueueUrl: process.env.PUSH_QUEUE_URL, MessageBody: JSON.stringify({ pilot: id }) }));
   },
 };
 

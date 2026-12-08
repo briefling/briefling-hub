@@ -156,3 +156,35 @@ test('notif log: Radar, memory and reminder rows, titled at read and opening the
   delete w.ms.signals['civic|s1'];
   assert.equal((await w.list(SAM)).items.some((i: any) => i.kind === 'radar'), false);
 });
+
+test('pilot request: every global admin gets a row and a push « new request » (no name nor e-mail), opening Platform › Requests', async () => {
+  const w = world();
+  w.ms.admins.add('blair'); w.ms.admins.add('root');
+  await w.ms.store.putPush('blair', { id: 'd1', endpoint: 'https://fcm.googleapis.com/fcm/send/b1', keys: { p256dh: 'p', auth: 'a' }, lang: 'fr', at: 1 });
+  const bodies: string[] = [];
+  const out = await sendPushes({ store: w.ms.store, now: w.now, send: async (_s: StoredPush, body: string) => { bodies.push(body); return 201 } }, { pilot: '20261203T164450004Z-6936f2fd' });
+  assert.deepEqual(out, { sent: 1, gone: 0, failed: 0 });
+  assert.deepEqual(JSON.parse(bodies[0]), { title: 'Nouvelle demande pilote', body: 'À qualifier dans Plateforme › Demandes.', space: 'platform', view: 'pilots', badge: 0 });
+  for (const u of ['blair', 'root']) assert.equal(Object.values(w.ms.notifs[u] ?? {}).length, 1, `${u}: one row, device or not`);
+  assert.equal(w.ms.notifs.sam, undefined, 'a member who is not a global admin gets nothing');
+  const items = (await w.list(BLAIR)).items;
+  assert.equal(items.length, 1);
+  assert.deepEqual({ kind: items[0].kind, space: items[0].space, title: items[0].title }, { kind: 'pilot', space: 'platform', title: '' });
+  assert.deepEqual(notifTarget(items[0]), { type: 'open', space: 'platform', view: 'pilots' });
+  // The role removed: the row is no longer shown.
+  w.ms.admins.delete('blair');
+  assert.deepEqual((await w.list(BLAIR)).items, []);
+  // No admin at all: nothing logged, nothing sent.
+  w.ms.admins.clear();
+  assert.equal((await sendPushes({ store: w.ms.store, now: w.now, send: async () => 201 }, { pilot: 'x' })).skipped, 'no_admin');
+});
+
+test('pilot request: the admins\' subscribe carries the requests to qualify (badge of Platform › Requests), nobody else\'s', async () => {
+  const w = world();
+  w.ms.admins.add('blair');
+  const p = (id: string, status: string) => (w.ms.pilots[id] = { pk: 'PILOTS', sk: `PILOT#${id}`, id, at: 1, status, name: 'n', email: `${id}@x.io`, company: 'c', role: 'r', teamSize: '1', agents: ['a'] } as any);
+  p('a', 'to_qualify'); p('b', 'to_qualify'); p('c', 'accepted'); p('d', 'qualified');
+  const sub = async (who: any) => (await w.send(who, `c-${who.id}`, { type: 'subscribe', spaces: ['civic'] })).find(x => x.f.type === 'subscribed')!.f;
+  assert.equal((await sub(BLAIR)).pilotsPending, 2);
+  assert.equal((await sub(SAM)).pilotsPending, undefined);
+});

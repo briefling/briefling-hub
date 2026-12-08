@@ -7,11 +7,17 @@ import { DOC_READY, isDocText } from './docframe.ts';
 export type DocEntry = true; // lets a test `import type` this file so `tsc -p .` checks it
 
 let done = false;
+function show(x: unknown) {
+  if (done || !isDocText(x)) return;
+  done = true;
+  document.open(); document.write(x.html); document.close();
+}
 if (window.parent !== window) {
-  window.addEventListener('message', (e) => {
-    if (done || e.source !== window.parent || !isDocText(e.data)) return;
-    done = true;
-    document.open(); document.write(e.data.html); document.close();
-  });
-  window.parent.postMessage(DOC_READY, '*'); // our origin is opaque and the parent's unknown here: no data in it
+  // The text comes back on the port sent with DOC_READY (only the parent got it): a page opened in its own window
+  // (client/src/popout.ts) answers from the app's tab, not from our parent. A message of the parent itself is still
+  // taken (an app from before the port).
+  const ch = new MessageChannel();
+  ch.port1.onmessage = (e) => { show(e.data); ch.port1.close(); };
+  window.addEventListener('message', (e) => { if (e.source === window.parent) show(e.data); });
+  window.parent.postMessage(DOC_READY, '*', [ch.port2]); // our origin is opaque and the parent's unknown here: no data in it
 }

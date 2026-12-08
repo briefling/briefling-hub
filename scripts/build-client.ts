@@ -40,7 +40,7 @@ buildSync({ ...common, entryPoints: [`${client}src/main.ts`], format: 'esm', out
 buildSync({ ...common, entryPoints: [`${client}src/sw.ts`], format: 'iife', outfile: `${dist}sw.js`, define: { __SW_REV__: JSON.stringify(swRev) } });
 // File by file, not cpSync: its native directory copy fails with EACCES on bind-mounted folders (agent containers).
 mkdirSync(`${dist}icons`);
-for (const f of ['index.html', 'style.css', 'favicon.svg', 'manifest.webmanifest', ...readdirSync(`${client}icons`).map(n => `icons/${n}`)]) copyFileSync(`${client}${f}`, `${dist}${f}`);
+for (const f of ['index.html', 'popout.html', 'style.css', 'favicon.svg', 'manifest.webmanifest', ...readdirSync(`${client}icons`).map(n => `icons/${n}`)]) copyFileSync(`${client}${f}`, `${dist}${f}`);
 
 const app = readFileSync(`${dist}app.js`, 'utf8');
 if (!app.includes(PLACEHOLDER)) throw new Error('build id placeholder missing from app.js (__BUILD__ no longer used?)');

@@ -85,6 +85,7 @@ export function openSqliteStore(path = ':memory:'): SqliteStore {
     async getSpace(id) { const s = row(`SPACE#${id}`, 'META'); return s ? toSpace(s) : null },
     async listSpaces() { return indexed('SPACES', 'spaces').map(id => row(`SPACE#${id}`, 'META')).filter(Boolean).map(toSpace) },
     async isAdmin(user) { return indexed('ADMINS', 'users').includes(user) },
+    async listAdmins() { return [...indexed('ADMINS', 'users')] },
     async createSpace(s) {
       return tx(() => {
         if (row(`SPACE#${s.id}`, 'META')) return false;

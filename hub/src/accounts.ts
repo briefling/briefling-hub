@@ -2,7 +2,9 @@
 // the invitations by e-mail and « My agents » build on. One profile per account, USER#<sub>/PROFILE:
 //   - validated: the platform admin accepted the account (a pilot request, or an account from before the platform);
 //     only a validated account will create its own spaces. Absent profile = not validated.
-//   - quota.spaces: how many spaces it may own; absent = unlimited (no quota row, no limit).
+//   - quota.spaces: how many spaces it may own; absent = unlimited (no quota row, no limit). A first validation that
+//     names no quota gets DEFAULT_QUOTA_SPACES (cost bound of the public platform); unlimited is a platform admin's
+//     explicit choice (an empty quota field in the console).
 //   - owned: the spaces it owns, kept by Store.setSpaceOwner in the same write as `Space.owner` (never written alone).
 // The owner of a space is one of its members and always one of its admins (adminsOf, router.ts); a space save can
 // never drop them from the members: ownership moves first.
@@ -35,10 +37,14 @@ export function spacesLeft(p: Profile | null): number {
 /** May this account create (own) one more space? */
 export const canCreateSpace = (p: Profile | null): boolean => spacesLeft(p) > 0;
 
-/** Validates (or unvalidates) an account, its quota kept unless one is given. */
+/** Spaces an account may own once validated, unless a platform admin sets another quota (or none). */
+export const DEFAULT_QUOTA_SPACES = 15;
+
+/** Validates (or unvalidates) an account, its quota kept unless one is given; an account validated now (not before)
+ *  with no quota given nor stored gets DEFAULT_QUOTA_SPACES. `{}` = unlimited, written as such. */
 export async function setValidated(deps: Pick<Deps, 'store'>, user: string, validated: boolean, quota?: AccountQuota): Promise<void> {
   const cur = await deps.store.getProfile(user);
-  const q = quota ?? cur?.quota;
+  const q = quota ?? cur?.quota ?? (validated && !cur?.validated ? { spaces: DEFAULT_QUOTA_SPACES } : undefined);
   await deps.store.putProfile(user, { validated, ...(q?.spaces !== undefined ? { quota: q } : {}) });
 }
 

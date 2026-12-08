@@ -75,9 +75,11 @@ export function firstStepsModule(k: UiKit, x: {
           h('button', { type: 'button', class: 'linkbtn fs-hide', 'data-k': 'fs-hide', onclick: (e: Event) => { e.preventDefault(); e.stopPropagation(); hide(space, s.at); } }, t('fs_hide'))),
         list));
     }
+    // Width through the CSSOM: a `style` attribute is refused by the CSP (style-src 'self'), the bar then showed full.
+    const bar = h('i', {}); bar.style.width = `${Math.round(100 * n / total)}%`;
     return h('div', { class: 'fs-zone', 'data-k': 'fsteps' }, h('section', { class: 'fsteps', 'aria-label': t('fs_title') },
       h('div', { class: 'fs-head' }, h('span', { class: 'fs-t' }, t('fs_title')), h('span', { class: 'fs-n' }, t('fs_count', { n, total })),
-        h('span', { class: 'fs-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.round(100 * n / total)}%` })),
+        h('span', { class: 'fs-bar', 'aria-hidden': 'true' }, bar),
         // « Hide » at any time, steps done or not: until « Relaunch the tutorial ».
         h('button', { type: 'button', class: 'linkbtn fs-hide', 'data-k': 'fs-hide', onclick: () => hide(space, s.at) }, t('fs_hide'))),
       noAgent, list));

@@ -34,12 +34,16 @@ export async function notifItems(deps: Pick<Deps, 'store' | 'now'>, me: string):
   const rows = (await deps.store.listNotifs(me, NOTIF_MAX)).filter(r => r.at > since);
   if (!rows.length) return [];
   const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
-  const spaces = new Map(await Promise.all(uniq(rows.map(r => r.space)).map(async id => [id, await deps.store.getSpace(id)] as const)));
+  let isAdmin: Promise<boolean> | null = null;
+  const admin = () => isAdmin ??= deps.store.isAdmin(me);
+  const spaces = new Map(await Promise.all(uniq(rows.filter(r => r.kind !== 'pilot').map(r => r.space)).map(async id => [id, await deps.store.getSpace(id)] as const)));
   const threads = new Map(await Promise.all(uniq(rows.map(r => r.thread)).map(async id => [id, await deps.store.getThread(id)] as const)));
   const marks = new Map<string, number>(); // thread -> my read mark
   for (const s of uniq(rows.filter(r => r.thread).map(r => r.space)))
     for (const m of await deps.store.seenMarks(me, s, uniq(rows.filter(r => r.space === s).map(r => r.thread)))) marks.set(m.thread, m.at);
   const items = await Promise.all(rows.map(async (r): Promise<NotifItem | null> => {
+    // New pilot request: no space, kept while its reader is still a global admin (worded by the client).
+    if (r.kind === 'pilot') { const { upd: _u, ref: _r, read, ...rest } = r; return await admin() ? { ...rest, title: '', read: !!read } : null; }
     const sp = spaces.get(r.space);
     if (!sp || (r.kind !== 'invite' && !canSee(sp, me))) return null;
     const th = r.thread ? threads.get(r.thread) : null;

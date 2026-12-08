@@ -392,6 +392,9 @@ export interface ComposerDeps {
   replyCancel(thread: string): boolean;
   profileOn(): boolean;
   viewerOn(): boolean;
+  /** Colour class and inside (photo or initial) of an avatar, as in the messages (main.ts). */
+  avatarClass(a: Message['author']): string;
+  face(src: string, name: string): Node;
 }
 
 export function composerModule(k: UiKit, S: ComposerShared, d: ComposerDeps) {
@@ -403,12 +406,20 @@ export function composerModule(k: UiKit, S: ComposerShared, d: ComposerDeps) {
     if (!fr || !k.post({ type: 'typing.set', thread, ...(fr === 'off' ? { off: true } : {}) })) return;
     if (fr === 'on') typingOn.set(thread, Date.now()); else typingOn.delete(thread);
   }
-  /** The line under the conversation, above its composer: the other members typing there (none: nothing). */
+  /** The line under the conversation, above its composer: the other members typing there (none: nothing). Their
+   *  stacked faces (2 at most, then « +N »), a bubble of hopping dots, then « Nadia is typing… ». Humans only: the hub
+   *  relays `typing.set` to and from humans, and a message only counts for a human author (main.ts). */
   function typingEl(f: PublicThread) {
     const ids = typersOf(S.typing, f.id, Date.now());
     if (!ids.length) return null;
     const names = ids.map(id => k.people(f.space).find(p => p.id === id)?.name ?? k.personName(id) ?? id.slice(0, 6));
-    return h('div', { class: 'typing', 'data-k': `typing:${f.id}`, role: 'status', 'aria-live': 'polite' }, tn('typing', names.length, { who: typingWho(names, lang()) }));
+    const faces = Math.min(2, ids.length);
+    return h('div', { class: 'typing', 'data-k': `typing:${f.id}`, role: 'status', 'aria-live': 'polite' },
+      h('span', { class: 'ty-avs', 'aria-hidden': 'true' },
+        ...ids.slice(0, faces).map((id, i) => h('span', { class: `avatar ${d.avatarClass({ kind: 'human', id })}` }, d.face(k.personAvatar(id, 'human'), names[i]))),
+        ids.length > faces ? h('span', { class: 'avatar ty-more' }, `+${ids.length - faces}`) : null),
+      h('span', { class: 'ty-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')),
+      h('span', { class: 'ty-text' }, tn('typing', names.length, { who: typingWho(names, lang()) })));
   }
   const { rand, cap, iconBtn, keyed, costEl, openSecret, noteMentions, pendings, sendWait, pvOpen, openPreview, askVoice, paletteOn, profileOn, viewerOn } = d;
   // ---------------------------------------------------------------- edit the last message (↑ in the empty composer)
